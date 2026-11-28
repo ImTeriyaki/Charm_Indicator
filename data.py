@@ -1,0 +1,141 @@
+"""Option-chain sources. Each chain function returns (DataFrame[type, strike, iv, oi], info dict)."""
+import datetime as dt
+import http.cookiejar
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import pandas as pd
+
+COLS = ["type", "strike", "iv", "oi"]
+
+
+class DataError(Exception):
+    pass
+
+
+# ---------- Tradytics (docs: https://tradytics.com/docs) ----------
+def _tdy(path, **params):
+    key = os.environ.get("TRADYTICS_API_KEY")
+    if not key:
+        raise DataError("TRADYTICS_API_KEY is not set. Follow step 4 in README.md, then restart the dashboard.")
+    params["apiKey"] = key
+    url = "https://tradytics.com/api/public/v1/" + path + "?" + urllib.parse.urlencode(
+        {k: v for k, v in params.items() if v is not None})
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return json.load(r), r.headers
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.load(e)["error"]
+            msg = f'{err["code"]}: {err["message"]}'
+        except Exception:
+            msg = e.reason
+        raise DataError(f"Tradytics error {e.code} ({msg})") from None
+
+
+def tradytics_expirations(symbol):
+    body, _ = _tdy("options/expirations", symbol=symbol)
+    return [r["expiry"] for r in body["data"]]
+
+
+def tradytics_chain(symbol, expiry):
+    rows, cursor = [], None
+    while True:
+        body, hdr = _tdy("options/chain", symbol=symbol, expiry=expiry, limit=1000, cursor=cursor)
+        rows += body["data"]
+        cursor = body.get("next_cursor")
+        if not cursor:
+            break
+    if not rows:
+        raise DataError(f"Tradytics returned no contracts for {symbol} {expiry}.")
+    df = pd.DataFrame(rows).rename(columns={"open_interest": "oi"})
+    info = {
+        "source": "Tradytics",
+        "delayed": False,
+        # each row carries the stock price from its own quote time; use the newest
+        "price": float(df.dropna(subset=["underlying_price"]).sort_values("underlying_price_at")["underlying_price"].iloc[-1]),
+        "as_of": df["updated_at"].max() if "updated_at" in df else None,
+        "note": "Tradytics refreshes its chain about every 30 seconds.",
+        "calls_left_today": hdr.get("X-RateLimit-Remaining-Day"),
+    }
+    return df[COLS], info
+
+
+# ---------- Yahoo (free, unofficial, delayed) ----------
+_Y = {}
+
+
+def _yahoo_login():
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    op.addheaders = [("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36")]
+    try:
+        op.open("https://fc.yahoo.com", timeout=10)  # sets Yahoo's cookie even when it answers 404
+    except Exception:
+        pass
+    return op, op.open("https://query1.finance.yahoo.com/v1/test/getcrumb", timeout=10).read().decode()
+
+
+def _yahoo_chain(op, crumb, ticker, date=None):
+    url = f"https://query1.finance.yahoo.com/v7/finance/options/{ticker}?crumb={crumb}" + (f"&date={date}" if date else "")
+    return json.load(op.open(url, timeout=15))["optionChain"]["result"][0]
+
+
+def _yahoo():
+    if not _Y:
+        _Y["op"], _Y["crumb"] = _yahoo_login()
+    return _Y["op"], _Y["crumb"]
+
+
+def _yahoo_call(fn):
+    try:
+        return fn(*_yahoo())
+    except Exception as e:
+        _Y.clear()  # crumb may have expired; the next refresh logs in again
+        raise DataError(f"Yahoo request failed: {e}") from None
+
+
+def yahoo_expirations(symbol):
+    r = _yahoo_call(lambda op, c: _yahoo_chain(op, c, symbol))
+    return [dt.datetime.fromtimestamp(e, dt.timezone.utc).date().isoformat() for e in r["expirationDates"]]
+
+
+def yahoo_chain(symbol, expiry):
+    ts = int(dt.datetime.fromisoformat(expiry).replace(tzinfo=dt.timezone.utc).timestamp())
+    r = _yahoo_call(lambda op, c: _yahoo_chain(op, c, symbol, ts))
+    o = r["options"][0] if r["options"] else {}
+    rows = [{"type": t, "strike": x["strike"], "iv": x.get("impliedVolatility"), "oi": x.get("openInterest") or 0}
+            for t, side in (("call", "calls"), ("put", "puts")) for x in o.get(side, [])]
+    if not rows:
+        raise DataError(f"Yahoo returned no contracts for {symbol} {expiry}.")
+    q = r["quote"]
+    info = {
+        "source": "Yahoo Finance",
+        "delayed": True,
+        "price": q["regularMarketPrice"],
+        "as_of": dt.datetime.fromtimestamp(q["regularMarketTime"], dt.timezone.utc).isoformat()
+        if q.get("regularMarketTime") else None,
+        "note": "Yahoo quotes are delayed about 15 minutes.",
+        "calls_left_today": None,
+    }
+    return pd.DataFrame(rows, columns=COLS), info
+
+
+def intraday_bars(symbol):
+    """Today's (or the last session's) 5-minute bars from Yahoo, regular hours, New York time."""
+    def get(op, _c):
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=5m"
+        return json.load(op.open(url, timeout=15))["chart"]["result"][0]
+    j = _yahoo_call(get)
+    q = j["indicators"]["quote"][0]
+    t = pd.to_datetime(j.get("timestamp", []), unit="s", utc=True).tz_convert("America/New_York")
+    return pd.DataFrame({"time": t, "high": q.get("high", []), "low": q.get("low", []),
+                         "close": q.get("close", [])}).dropna()
+
+
+PROVIDERS = {
+    "Tradytics (live, needs API key)": (tradytics_expirations, tradytics_chain),
+    "Yahoo Finance (free, delayed)": (yahoo_expirations, yahoo_chain),
+}

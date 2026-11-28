@@ -1,0 +1,205 @@
+"""Charm Exposure dashboard. Run: streamlit run app.py"""
+import datetime as dt
+from zoneinfo import ZoneInfo
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+import charm
+import data
+
+NY = ZoneInfo("America/New_York")
+GREEN, RED = "#16a34a", "#dc2626"
+
+st.set_page_config(page_title="Charm Exposure", layout="wide")
+
+
+def money(x):
+    a = abs(x)
+    s = f"${a / 1e9:.2f}B" if a >= 1e9 else f"${a / 1e6:.1f}M" if a >= 1e6 else f"${a / 1e3:.0f}K"
+    return ("-" if x < 0 else "+") + s
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def expirations(provider, ticker):
+    return data.PROVIDERS[provider][0](ticker)
+
+
+@st.cache_data(ttl=50, show_spinner=False)
+def chain(provider, ticker, expiry):
+    return data.PROVIDERS[provider][1](ticker, expiry)
+
+
+@st.cache_data(ttl=50, show_spinner=False)
+def bars(ticker):
+    return data.intraday_bars(ticker)
+
+
+# ---------- sidebar ----------
+with st.sidebar:
+    st.header("Settings")
+    provider = st.selectbox("Data source", list(data.PROVIDERS))
+    ticker = st.text_input("Ticker", "SPY").strip().upper()
+    mode = st.radio("Expiration", ["Today (0DTE)", "Next expiration", "Pick a date"])
+    try:
+        exps = expirations(provider, ticker)
+    except Exception as e:
+        st.error(str(e))
+        st.stop()
+    today = dt.datetime.now(NY).date().isoformat()
+    if mode == "Pick a date":
+        expiry = st.selectbox("Expiration date", exps)
+    elif mode == "Today (0DTE)":
+        expiry = today if today in exps else None
+    else:
+        expiry = next((e for e in exps if e > today), None)
+    band = st.slider("Show strikes within ± % of price", 1, 20, 5)
+    every = st.select_slider("Auto-refresh every (minutes)", [1, 2, 3, 4, 5], value=5)
+    rate = st.number_input("Risk-free rate", value=0.04, step=0.005, format="%.3f")
+
+st.title(f"Charm Exposure: {ticker}")
+if expiry is None:
+    st.info(f"{ticker} has no option expiring today ({today}). Choose **Next expiration** or **Pick a date**.")
+    st.stop()
+
+
+@st.fragment(run_every=dt.timedelta(minutes=every))
+def board():
+    try:
+        df, info = chain(provider, ticker, expiry)
+    except Exception as e:
+        st.error(str(e))
+        return
+    S = info["price"]
+    now = dt.datetime.now(NY)
+
+    if info["delayed"]:
+        st.warning(f"DELAYED DATA ({info['source']}). {info['note']}")
+    else:
+        st.success(f"LIVE DATA ({info['source']}). {info['note']}")
+    st.caption(f"Quote time: {info['as_of'] or 'unknown'} (UTC). Dashboard refreshed {now:%H:%M:%S} New York. "
+               "Open interest is reported once a day, as of the previous session's close."
+               + (f" Tradytics calls left today: {info['calls_left_today']}." if info["calls_left_today"] else ""))
+
+    # shortcut: assumes a 4:00 p.m. close; on 1:00 p.m. early-close days time left is overstated by 3 hours
+    close = dt.datetime.combine(dt.date.fromisoformat(expiry), dt.time(16), NY)
+    T = (close - now).total_seconds() / (365 * 86400)
+    if T <= 0:
+        st.info(f"The {expiry} options have expired. Pick a later expiration.")
+        return
+
+    df = df.dropna()
+    df = df[(df["iv"] > 0.01) & (df["iv"] < 5) & (df["oi"] > 0) & ((df["strike"] / S - 1).abs() <= band / 100)]
+    if df.empty:
+        st.info("No contracts with open interest and a usable implied volatility in this strike range.")
+        return
+    df = charm.add_charm(df, S, max(T, 300 / (365 * 86400)), rate)  # floor: 5 minutes left
+
+    by = df.pivot_table(index="strike", columns="type", values="exposure", aggfunc="sum", fill_value=0)
+    by = by.reindex(columns=["call", "put"], fill_value=0)
+    by["net"] = by["call"] + by["put"]
+    by = by.reset_index()
+
+    hours = T * 365 * 24
+    c = st.columns(4)
+    c[0].metric(f"{ticker} price", f"${S:,.2f}")
+    c[1].metric("Calls: charm exposure", money(by["call"].sum()))
+    c[2].metric("Puts: charm exposure", money(by["put"].sum()))
+    c[3].metric("Total (calls + puts)", money(by["net"].sum()))
+    st.caption(f"Expiration {expiry}: {hours:,.1f} hours left. Each figure is the change in delta, in dollars of "
+               "stock, if one calendar day passes with price and IV unchanged.")
+
+    top_pos = by.loc[by["net"].idxmax()] if by["net"].max() > 0 else None
+    top_neg = by.loc[by["net"].idxmin()] if by["net"].min() < 0 else None
+    levels = [(S, "Price", "#6b7280")]
+    if top_pos is not None:
+        levels.append((top_pos["strike"], f"Top + charm {top_pos['strike']:g}", GREEN))
+    if top_neg is not None:
+        levels.append((top_neg["strike"], f"Top - charm {top_neg['strike']:g}", RED))
+
+    # ---------- charm by strike ----------
+    st.subheader("Charm exposure by strike")
+    cols = st.columns(3)
+    for col, key, title in zip(cols, ["call", "put", "net"], ["Calls", "Puts", "Total (calls + puts)"]):
+        d = by[["strike", key]].rename(columns={key: "exposure"}).assign(zero=0.0)
+        d["sign"] = d["exposure"].map(lambda v: "Positive" if v >= 0 else "Negative")
+        d["label"] = d["exposure"].map(money)
+        bars_ = alt.Chart(d).mark_rule(strokeWidth=5).encode(
+            y=alt.Y("strike:Q", title="Strike", scale=alt.Scale(zero=False)),
+            x=alt.X("zero:Q", title="$ delta change per day"),
+            x2="exposure:Q",
+            color=alt.Color("sign:N", scale=alt.Scale(domain=["Positive", "Negative"], range=[GREEN, RED]),
+                            legend=None),
+            tooltip=[alt.Tooltip("strike:Q"), alt.Tooltip("label:N", title="Charm exposure")])
+        price = alt.Chart(pd.DataFrame({"y": [S]})).mark_rule(strokeDash=[4, 3], color="#6b7280").encode(y="y:Q")
+        col.markdown(f"**{title}**")
+        col.altair_chart((bars_ + price).properties(height=520), width="stretch")
+    st.caption("Green = positive, red = negative. The dashed grey line is the current price.")
+
+    # ---------- price chart with levels ----------
+    st.subheader("Price with charm levels and your 15-minute opening range")
+    try:
+        px = bars(ticker)
+    except Exception as e:
+        px = pd.DataFrame()
+        st.warning(f"Price chart unavailable: {e}")
+    if not px.empty:
+        day = px["time"].dt.date.max()
+        px = px[px["time"].dt.date == day]
+        orb = px[(px["time"].dt.time >= dt.time(9, 30)) & (px["time"].dt.time < dt.time(9, 45))]
+        if not orb.empty:
+            levels += [(orb["high"].max(), f"OR high {orb['high'].max():.2f}", "#2563eb"),
+                       (orb["low"].min(), f"OR low {orb['low'].min():.2f}", "#2563eb")]
+        lv = pd.DataFrame(levels, columns=["y", "label", "color"])
+        px = px.assign(time=px["time"].dt.tz_localize(None))  # keep New York wall time; charts convert aware times to the PC's zone
+        line = alt.Chart(px).mark_line(color="#f59e0b", strokeWidth=2).encode(
+            x=alt.X("time:T", title=f"{day} (New York, 5-min bars, Yahoo, delayed)"),
+            y=alt.Y("close:Q", title="Price", scale=alt.Scale(zero=False)),
+            tooltip=[alt.Tooltip("time:T", format="%H:%M"), "close:Q"])
+        rules = alt.Chart(lv).mark_rule(strokeDash=[6, 4]).encode(
+            y="y:Q", color=alt.Color("color:N", scale=None))
+        text = alt.Chart(lv).mark_text(align="left", dx=4, dy=-6).encode(
+            y="y:Q", x=alt.value(4), text="label:N", color=alt.Color("color:N", scale=None))
+        st.altair_chart((line + rules + text).properties(height=380), width="stretch")
+
+    # ---------- table ----------
+    with st.expander("Strikes with the largest charm exposure"):
+        t = by.reindex(by["net"].abs().sort_values(ascending=False).index).head(15)
+        st.dataframe(t.assign(**{k: t[k].map(money) for k in ["call", "put", "net"]})
+                     .rename(columns={"strike": "Strike", "call": "Calls", "put": "Puts", "net": "Total"}),
+                     hide_index=True, width="stretch")
+
+
+board()
+
+with st.expander("How to read this dashboard (start here)", expanded=False):
+    st.markdown("""
+**What is charm?** An option's *delta* is how much its price moves when the stock moves $1. Delta also changes
+just because time passes, even if the stock stands still. **Charm** is that change, measured here **per
+calendar day**.
+
+**How it's calculated.** For each contract: Black-Scholes delta now, and delta with less time left (same stock
+price, same implied volatility). The difference, scaled to one day, is charm. Then
+**charm exposure = charm × open interest × 100 × stock price**, which is dollars of stock-equivalent delta.
+
+**Sign convention: read this.** Every number is shown **from the point of view of someone who owns (is long)
+those options**.
+- **Positive (green):** as time passes, holders' options act *more long* the stock (calls going in the money, or
+  puts drifting out of the money).
+- **Negative (red):** as time passes, holders' options act *less long / more short* the stock.
+
+Whoever sold those options holds the **opposite** sign. Many traders assume market makers are the sellers and
+flip the sign to get "dealer charm". **This dashboard does not do that:** open interest only counts contracts
+that exist. It does **not** say who bought and who sold, so it can't tell whether dealers are long or short.
+
+**Charm gets much bigger near expiration.** On 0DTE options the per-day figure is a rate: with 2 hours left, the
+real change by the close is about 2/24 of the number shown.
+
+**Using it with a 15-minute opening-range breakout.** The price chart marks your opening range (9:30-9:45 high
+and low) and the strikes with the largest positive and negative charm. Large charm strikes show where hedging
+flows *may* concentrate as the day goes on. Use them as context for targets or obstacles, not as an entry signal.
+
+**Limits.** Black-Scholes with no dividends. Open interest is from yesterday's close. Yahoo data is delayed about
+15 minutes. This is an educational tool, not financial advice.
+""")
