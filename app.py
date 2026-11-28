@@ -10,7 +10,7 @@ import charm
 import data
 
 NY = ZoneInfo("America/New_York")
-GREEN, RED = "#16a34a", "#dc2626"
+GREEN, RED, GOLD = "#16a34a", "#dc2626", "#eab308"
 
 st.set_page_config(page_title="Charm Exposure", layout="wide")
 
@@ -99,6 +99,7 @@ def board():
     by = df.pivot_table(index="strike", columns="type", values="exposure", aggfunc="sum", fill_value=0)
     by = by.reindex(columns=["call", "put"], fill_value=0)
     by["net"] = by["call"] + by["put"]
+    by["gex"] = df.groupby("strike")["gex"].sum()
     by = by.reset_index()
 
     hours = T * 365 * 24
@@ -110,9 +111,32 @@ def board():
     st.caption(f"Expiration {expiry}: {hours:,.1f} hours left. Each figure is the change in delta, in dollars of "
                "stock, if one calendar day passes with price and IV unchanged.")
 
+    # ---------- Anchor: strike with the heaviest dealer gamma (Trade Echo's definition) ----------
+    anchor = by.loc[by["gex"].abs().idxmax()]
+    step = by["strike"].diff().min()
+    step = 1 if pd.isna(step) else step
+    charm_peak = by.loc[by["net"].abs().idxmax(), "strike"]
+    stacked = abs(charm_peak - anchor["strike"]) <= step * 1.01
+    st.subheader("Anchor")
+    a = st.columns(3)
+    a[0].metric("Anchor strike (heaviest gamma)", f"{anchor['strike']:g}",
+                f"{(anchor['strike'] / S - 1) * 100:+.2f}% from price", delta_color="off", delta_arrow="off")
+    a[1].metric("Anchor type", "Magnet (+ gamma)" if anchor["gex"] > 0 else "Repel (- gamma)",
+                f"{money(anchor['gex'])} per 1% move", delta_color="off", delta_arrow="off")
+    a[2].metric("Charm stacked at Anchor", "Yes" if stacked else "No",
+                f"strongest charm at {charm_peak:g}", delta_color="off", delta_arrow="off")
+    if anchor["gex"] > 0 and stacked:
+        st.success("Strongest pin read: positive-gamma Anchor with the heaviest charm on it. Price tends to drift "
+                   "back toward the Anchor; breakouts away from it often stall.")
+    elif anchor["gex"] > 0:
+        st.info("Positive-gamma Anchor: a magnet, but charm is strongest elsewhere, so conviction is lower.")
+    else:
+        st.warning("Negative-gamma Anchor: not a pin. Dealer hedging can push price away from it or speed moves "
+                   "through it.")
+
     top_pos = by.loc[by["net"].idxmax()] if by["net"].max() > 0 else None
     top_neg = by.loc[by["net"].idxmin()] if by["net"].min() < 0 else None
-    levels = [(S, "Price", "#6b7280")]
+    levels = [(S, "Price", "#6b7280"), (anchor["strike"], f"ANCHOR {anchor['strike']:g}", GOLD)]
     if top_pos is not None:
         levels.append((top_pos["strike"], f"Top + charm {top_pos['strike']:g}", GREEN))
     if top_neg is not None:
@@ -133,12 +157,13 @@ def board():
                             legend=None),
             tooltip=[alt.Tooltip("strike:Q"), alt.Tooltip("label:N", title="Charm exposure")])
         price = alt.Chart(pd.DataFrame({"y": [S]})).mark_rule(strokeDash=[4, 3], color="#6b7280").encode(y="y:Q")
+        anc = alt.Chart(pd.DataFrame({"y": [anchor["strike"]]})).mark_rule(color=GOLD, strokeWidth=2).encode(y="y:Q")
         col.markdown(f"**{title}**")
-        col.altair_chart((bars_ + price).properties(height=520), width="stretch")
-    st.caption("Green = positive, red = negative. The dashed grey line is the current price.")
+        col.altair_chart((bars_ + price + anc).properties(height=520), width="stretch")
+    st.caption("Green = positive, red = negative. Dashed grey line = current price. Gold line = Anchor.")
 
     # ---------- price chart with levels ----------
-    st.subheader("Price with charm levels and your 15-minute opening range")
+    st.subheader("Price with the Anchor, charm levels and your 15-minute opening range")
     try:
         px = bars(ticker)
     except Exception as e:
@@ -166,8 +191,9 @@ def board():
     # ---------- table ----------
     with st.expander("Strikes with the largest charm exposure"):
         t = by.reindex(by["net"].abs().sort_values(ascending=False).index).head(15)
-        st.dataframe(t.assign(**{k: t[k].map(money) for k in ["call", "put", "net"]})
-                     .rename(columns={"strike": "Strike", "call": "Calls", "put": "Puts", "net": "Total"}),
+        st.dataframe(t.assign(**{k: t[k].map(money) for k in ["call", "put", "net", "gex"]})
+                     .rename(columns={"strike": "Strike", "call": "Calls charm", "put": "Puts charm",
+                                      "net": "Total charm", "gex": "Gamma (per 1%)"}),
                      hide_index=True, width="stretch")
 
 
@@ -199,6 +225,21 @@ real change by the close is about 2/24 of the number shown.
 **Using it with a 15-minute opening-range breakout.** The price chart marks your opening range (9:30-9:45 high
 and low) and the strikes with the largest positive and negative charm. Large charm strikes show where hedging
 flows *may* concentrate as the day goes on. Use them as context for targets or obstacles, not as an entry signal.
+
+**The Anchor (gold line).** The strike with the most dealer *gamma* for this expiration. Gamma is how fast delta
+changes when price moves. Like Trade Echo, it assumes dealers are **long calls and short puts** (calls count +,
+puts count -). That's a common assumption, not something open interest proves.
+- **Magnet (+ gamma):** dealers hedge *against* moves (sell rips, buy dips), so price tends to **pin** near the
+  Anchor. Fades toward the Anchor work better; breakouts away from it often stall.
+- **Repel (- gamma):** dealers hedge *with* moves, so price can be **pushed away** or run through fast. Breakouts
+  tend to follow through.
+- **Lose the Anchor:** if price breaks through a magnet Anchor and holds, the pull can turn into a push away.
+- **Charm stacked at Anchor = Yes:** the strongest charm sits on the Anchor. That's the highest-conviction pin
+  read, especially in the afternoon. **No** means the two lenses disagree: lower conviction, tighter targets.
+
+**Anchor with your opening-range breakout.** An ORB that breaks *toward* a magnet Anchor has a natural target. An
+ORB that breaks *away* from a strong magnet Anchor (especially with charm stacked on it) is more likely to fail
+and drift back. A repel Anchor is friendlier to breakouts.
 
 **Limits.** Black-Scholes with no dividends. Open interest is from yesterday's close. Yahoo data is delayed about
 15 minutes. This is an educational tool, not financial advice.

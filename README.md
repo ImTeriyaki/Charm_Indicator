@@ -1,6 +1,6 @@
 # Charm Exposure Dashboard
 
-Charm by strike for one expiration (calls, puts and total), with the price chart, the largest charm strikes and
+Charm by strike for one expiration (calls, puts and total) and the gamma Anchor, with the price chart, the Anchor, the largest charm strikes and
 your 15-minute opening range. Educational tool, not financial advice.
 
 Files:
