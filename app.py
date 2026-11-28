@@ -10,7 +10,7 @@ import charm
 import data
 
 NY = ZoneInfo("America/New_York")
-GREEN, RED, GOLD = "#16a34a", "#dc2626", "#eab308"
+GREEN, RED, GOLD, PINK = "#16a34a", "#dc2626", "#eab308", "#ec4899"
 
 st.set_page_config(page_title="Charm Exposure", layout="wide")
 
@@ -117,12 +117,23 @@ def board():
     step = 1 if pd.isna(step) else step
     charm_peak = by.loc[by["net"].abs().idxmax(), "strike"]
     stacked = abs(charm_peak - anchor["strike"]) <= step * 1.01
-    st.subheader("Anchor")
-    a = st.columns(3)
+    # Magnet: strongest POSITIVE gamma, where dealer hedging pulls price in (shown even when the Anchor repels)
+    magnet = by.loc[by["gex"].idxmax()] if by["gex"].max() > 0 else None
+    st.subheader("Anchor and Magnet")
+    a = st.columns(4)
+    if magnet is None:
+        a[3].metric("Magnet (most + gamma)", "None", "no positive-gamma strike in range", delta_color="off",
+                    delta_arrow="off")
+    else:
+        a[3].metric("Magnet (most + gamma)", f"{magnet['strike']:g}",
+                    "same as Anchor" if magnet["strike"] == anchor["strike"]
+                    else f"{(magnet['strike'] / S - 1) * 100:+.2f}% from price, {money(magnet['gex'])}",
+                    delta_color="off", delta_arrow="off")
     a[0].metric("Anchor strike (heaviest gamma)", f"{anchor['strike']:g}",
                 f"{(anchor['strike'] / S - 1) * 100:+.2f}% from price", delta_color="off", delta_arrow="off")
-    a[1].metric("Anchor type", "Magnet (+ gamma)" if anchor["gex"] > 0 else "Repel (- gamma)",
-                f"{money(anchor['gex'])} per 1% move", delta_color="off", delta_arrow="off")
+    a[1].metric("Anchor type", "Magnet" if anchor["gex"] > 0 else "Repel",
+                f"{'positive' if anchor['gex'] > 0 else 'negative'} gamma, {money(anchor['gex'])} per 1% move",
+                delta_color="off", delta_arrow="off")
     a[2].metric("Charm stacked at Anchor", "Yes" if stacked else "No",
                 f"strongest charm at {charm_peak:g}", delta_color="off", delta_arrow="off")
     if anchor["gex"] > 0 and stacked:
@@ -137,6 +148,9 @@ def board():
     top_pos = by.loc[by["net"].idxmax()] if by["net"].max() > 0 else None
     top_neg = by.loc[by["net"].idxmin()] if by["net"].min() < 0 else None
     levels = [(S, "Price", "#6b7280"), (anchor["strike"], f"ANCHOR {anchor['strike']:g}", GOLD)]
+    if magnet is not None and magnet["strike"] != anchor["strike"]:
+        levels.append((magnet["strike"], f"MAGNET {magnet['strike']:g}", PINK))
+    key_lines = pd.DataFrame([lv for lv in levels if lv[2] in (GOLD, PINK)], columns=["y", "label", "color"])
     if top_pos is not None:
         levels.append((top_pos["strike"], f"Top + charm {top_pos['strike']:g}", GREEN))
     if top_neg is not None:
@@ -157,13 +171,14 @@ def board():
                             legend=None),
             tooltip=[alt.Tooltip("strike:Q"), alt.Tooltip("label:N", title="Charm exposure")])
         price = alt.Chart(pd.DataFrame({"y": [S]})).mark_rule(strokeDash=[4, 3], color="#6b7280").encode(y="y:Q")
-        anc = alt.Chart(pd.DataFrame({"y": [anchor["strike"]]})).mark_rule(color=GOLD, strokeWidth=2).encode(y="y:Q")
+        anc = alt.Chart(key_lines).mark_rule(strokeWidth=2).encode(y="y:Q", color=alt.Color("color:N", scale=None))
         col.markdown(f"**{title}**")
         col.altair_chart((bars_ + price + anc).properties(height=520), width="stretch")
-    st.caption("Green = positive, red = negative. Dashed grey line = current price. Gold line = Anchor.")
+    st.caption("Green = positive, red = negative. Dashed grey line = current price. Gold line = Anchor. "
+               "Pink line = Magnet.")
 
     # ---------- price chart with levels ----------
-    st.subheader("Price with the Anchor, charm levels and your 15-minute opening range")
+    st.subheader("Price with the Anchor, Magnet, charm levels and your 15-minute opening range")
     try:
         px = bars(ticker)
     except Exception as e:
@@ -237,9 +252,17 @@ puts count -). That's a common assumption, not something open interest proves.
 - **Charm stacked at Anchor = Yes:** the strongest charm sits on the Anchor. That's the highest-conviction pin
   read, especially in the afternoon. **No** means the two lenses disagree: lower conviction, tighter targets.
 
-**Anchor with your opening-range breakout.** An ORB that breaks *toward* a magnet Anchor has a natural target. An
-ORB that breaks *away* from a strong magnet Anchor (especially with charm stacked on it) is more likely to fail
-and drift back. A repel Anchor is friendlier to breakouts.
+**The Magnet (pink line).** The strike with the most *positive* dealer gamma. Around it, dealers hedge against
+the move (sell as price rises into it, buy as it falls into it), which tends to **pull price toward it and slow it
+down there**. It uses the same dealer assumption as the Anchor. The Anchor is the *biggest* gamma of either sign.
+The Magnet is the biggest *positive* one, so it still shows when the Anchor is a Repel. When both are the same
+strike, only the gold Anchor line is drawn.
+- The pull is strongest when price is **near** the Magnet. A Magnet far from price matters less.
+- It describes a hedging *tendency*, not a promise. News and heavy volume override it.
+
+**Anchor and Magnet with your opening-range breakout.** An ORB that breaks *toward* the Magnet (or a magnet
+Anchor) has a natural target. An ORB that breaks *away* from a strong Magnet, especially with charm stacked on
+it, is more likely to stall and drift back. A repel Anchor is friendlier to breakouts.
 
 **Limits.** Black-Scholes with no dividends. Open interest is from yesterday's close. Yahoo data is delayed about
 15 minutes. This is an educational tool, not financial advice.
