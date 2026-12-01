@@ -53,6 +53,8 @@ Open interest is updated once a day, whichever source you use. The price chart a
   to right.
 - Favorites and layout are saved in `watchlist.json` and `layout.json` next to `app.py` (not uploaded to GitHub).
   On Streamlit Cloud, those files reset whenever the app restarts, and everyone using the app shares them.
+- **On a phone** the page switches to a compact layout by itself: numbers two per row, one charm chart at a
+  time (Calls / Puts / Total picker) and shorter charts. Flip **Phone layout** in the sidebar to override it.
 - In the left sidebar, pick the data source and an expiration: **Today (0DTE)**, **Next expiration**, or
   **Pick a date**.
 - It refreshes on its own every 1 to 5 minutes (slider). Data is cached for 50 seconds.

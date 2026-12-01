@@ -18,6 +18,22 @@ GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 st.set_page_config(page_title="Charm Exposure", layout="wide")
+# Phone screens: Streamlit stacks every column, so keep favorites rows and the title row on one line,
+# show numbers two per row, and shrink the biggest text.
+st.html("""<style>
+@media (max-width: 640px) {
+  h1 { font-size: 1.6rem !important; }
+  [data-testid="stMetricValue"] { font-size: 1.35rem !important; }
+  .st-key-fav_list [data-testid="stHorizontalBlock"], .st-key-hdr [data-testid="stHorizontalBlock"] {
+    flex-wrap: nowrap !important; }
+  .st-key-fav_list [data-testid="stColumn"], .st-key-hdr [data-testid="stColumn"] { min-width: 0 !important; }
+  [class*="st-key-mgrid"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
+  [class*="st-key-mgrid"] [data-testid="stColumn"] {
+    min-width: calc(50% - 0.5rem) !important; flex: 1 1 calc(50% - 0.5rem) !important; }
+}
+</style>""")
+# phones get the compact layout by default (one charm chart at a time, shorter charts); a sidebar switch overrides it
+IS_PHONE = bool(re.search(r"Mobi|Android|iPhone", st.context.headers.get("User-Agent", "")))
 
 
 def money(x):
@@ -161,10 +177,12 @@ st_searchbox(suggest, placeholder="Search a ticker or company (e.g. Netflix) to 
 watch = load_watchlist()
 ticker = st.session_state.setdefault("view", (watch or ["SPY"])[0])
 
-h1, h2 = st.columns([5, 1], vertical_alignment="center")
-h1.title(f"Charm Exposure: {ticker}")
+compact = st.session_state.get("compact", IS_PHONE)
+h1, h2 = st.container(key="hdr").columns([5, 1], vertical_alignment="center")
+h1.title(f"{ticker} · Charm" if compact else f"Charm Exposure: {ticker}")
 is_fav = ticker in watch
-h2.button("★ Favorited" if is_fav else "☆ Favorite", on_click=toggle_favorite, args=(ticker,),
+h2.button(("★" if is_fav else "☆") if compact else ("★ Favorited" if is_fav else "☆ Favorite"),
+          on_click=toggle_favorite, args=(ticker,),
           type="primary" if is_fav else "secondary", width="stretch",
           help=f"Click to remove {ticker} from favorites" if is_fav else f"Add {ticker} to your favorites")
 
@@ -194,6 +212,8 @@ layout = load_layout()
 with st.sidebar:
     if st.button("Customize layout", icon=":material/dashboard_customize:", width="stretch"):
         layout_dialog()
+    st.toggle("Phone layout", value=IS_PHONE, key="compact",
+              help="One charm chart at a time and shorter charts. Turns on by itself on phones.")
 
     st.header("Settings")
     provider = st.selectbox("Data source", list(data.PROVIDERS))
@@ -278,12 +298,13 @@ def build():
     return c
 
 
-def metric_grid(items, width):
-    """items: (label, value, note). More per row in wide widgets, fewer in narrow ones."""
+def metric_grid(items, width, key):
+    """items: (label, value, note). More per row in wide widgets, fewer in narrow ones; two per row on phones."""
     n = 4 if width >= 8 else 2 if width >= 6 else 1
-    cols = st.columns(n)
-    for i, (label, value, note) in enumerate(items):
-        cols[i % n].metric(label, value, note, delta_color="off", delta_arrow="off")
+    with st.container(key=f"mgrid_{key}"):
+        for start in range(0, len(items), n):
+            for col, (label, value, note) in zip(st.columns(n), items[start:start + n]):
+                col.metric(label, value, note, delta_color="off", delta_arrow="off")
 
 
 def no_data(c):
@@ -298,7 +319,7 @@ def w_summary(c, width):
     metric_grid([(f"{ticker} price", f"${c['S']:,.2f}", None),
                  ("Calls: charm exposure", money(by["call"].sum()), None),
                  ("Puts: charm exposure", money(by["put"].sum()), None),
-                 ("Total (calls + puts)", money(by["net"].sum()), None)], width)
+                 ("Total (calls + puts)", money(by["net"].sum()), None)], width, "summary")
     st.caption(f"Expiration {expiry}: {c['hours']:,.1f} hours left. Each charm figure is the change in delta, in "
                "dollars of stock, if one calendar day passes with price and IV unchanged.")
 
@@ -322,7 +343,7 @@ def w_levels(c, width):
                None if flip is None else pct(flip)),
               ("Price vs Flip", "-" if flip is None else ("Above" if S > flip else "Below"),
                f"total gamma now {money(c['gex_now'])}")]
-    metric_grid(items, width)
+    metric_grid(items, width, "levels")
     if anchor["gex"] > 0 and c["stacked"]:
         st.success("Strongest pin read: positive-gamma Anchor with the heaviest charm on it. Price tends to drift "
                    "back toward the Anchor; breakouts away from it often stall.")
@@ -351,14 +372,14 @@ def charm_chart(c, key):
         tooltip=[alt.Tooltip("strike:Q"), alt.Tooltip("label:N", title="Charm exposure")])
     price = alt.Chart(pd.DataFrame({"y": [c["S"]]})).mark_rule(strokeDash=[4, 3], color="#6b7280").encode(y="y:Q")
     keys = alt.Chart(c["key_lines"]).mark_rule(strokeWidth=2).encode(y="y:Q", color=alt.Color("color:N", scale=None))
-    st.altair_chart((bars_ + price + keys).properties(height=520), width="stretch")
+    st.altair_chart((bars_ + price + keys).properties(height=380 if compact else 520), width="stretch")
 
 
 def w_charm(c, width):
     if "by" not in c:
         return no_data(c)
     names = {"Calls": "call", "Puts": "put", "Total": "net"}
-    if width >= 8:
+    if width >= 8 and not compact:
         for col, (title, key) in zip(st.columns(3), names.items()):
             with col:
                 st.markdown(f"**{title}**")
@@ -387,7 +408,8 @@ def w_price(c, width):
                    (orb["low"].min(), f"OR low {orb['low'].min():.2f}", "#2563eb")]
     px = px.assign(time=px["time"].dt.tz_localize(None))  # keep New York wall time; charts convert aware times to the PC's zone
     chart = alt.Chart(px).mark_line(color="#f59e0b", strokeWidth=2).encode(
-        x=alt.X("time:T", title=f"{day} (New York, 5-min bars, Yahoo, delayed)"),
+        x=alt.X("time:T", title=f"{day} · NY time · delayed" if compact
+                  else f"{day} (New York, 5-min bars, Yahoo, delayed)"),
         y=alt.Y("close:Q", title="Price", scale=alt.Scale(zero=False)),
         tooltip=[alt.Tooltip("time:T", format="%H:%M"), "close:Q"])
     if levels:
@@ -395,7 +417,7 @@ def w_price(c, width):
         chart += alt.Chart(lv).mark_rule(strokeDash=[6, 4]).encode(y="y:Q", color=alt.Color("color:N", scale=None))
         chart += alt.Chart(lv).mark_text(align="left", dx=4, dy=-6).encode(
             y="y:Q", x=alt.value(4), text="label:N", color=alt.Color("color:N", scale=None))
-    st.altair_chart(chart.properties(height=380), width="stretch")
+    st.altair_chart(chart.properties(height=280 if compact else 380), width="stretch")
     st.caption("Blue = your 15-minute opening range. Gold = Anchor, pink = Magnet, cyan = Flip, green/red = "
                "largest + and - charm strikes.")
 
@@ -423,7 +445,7 @@ def w_favorites(c, width):
         q = {}
         st.caption("Prices unavailable right now.")
     # fixed height scrolls once the list is longer than about 8 tickers
-    with st.container(height=380 if len(watch) > 8 else "content", border=False):
+    with st.container(height=380 if len(watch) > 8 else "content", border=False, key="fav_list"):
         for t in watch:
             a, b, s = st.columns([3, 3, 1], vertical_alignment="center", gap="small")
             a.button(t, key=f"fav_{t}", on_click=fav_view, args=(t,), width="stretch",
