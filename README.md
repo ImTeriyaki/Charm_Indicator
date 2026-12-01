@@ -46,9 +46,13 @@ Open interest is updated once a day, whichever source you use. The price chart a
 
 - Type a ticker or company name in the **search box** at the top ("netf" already suggests NFLX · Netflix) and click
   a suggestion to view it. Click **☆ Favorite** next to the title to save it; click **★ Favorited** to unsave it.
-- Your favorites are in the **Favorites** panel at the top of the left sidebar: click one to view it, or **✕** to
-  remove it. Past 8 favorites the panel scrolls. They're saved in `watchlist.json` next to `app.py` (not uploaded
-  to GitHub). On Streamlit Cloud, that file resets whenever the app restarts, and everyone using the app shares it.
+- The **Favorites** widget lists your favorites with today's % change or price (toggle at its top; Yahoo,
+  delayed about 15 min). Click one to view it, or its **★** to remove it. Past 8 favorites it scrolls.
+- Click **Customize layout** at the top of the sidebar to show or hide widgets, move them up or down, and set
+  each one's width (Small = 1/3 of a row, Medium = 1/2, Large = 2/3, Full = whole row). Widgets fill rows left
+  to right.
+- Favorites and layout are saved in `watchlist.json` and `layout.json` next to `app.py` (not uploaded to GitHub).
+  On Streamlit Cloud, those files reset whenever the app restarts, and everyone using the app shares them.
 - In the left sidebar, pick the data source and an expiration: **Today (0DTE)**, **Next expiration**, or
   **Pick a date**.
 - It refreshes on its own every 1 to 5 minutes (slider). Data is cached for 50 seconds.

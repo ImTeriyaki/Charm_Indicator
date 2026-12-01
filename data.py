@@ -134,6 +134,16 @@ def search_symbols(query, limit=5):
     return hits[:limit]
 
 
+def quotes(symbols):
+    """{symbol: (price, % change vs previous close)} for many tickers in one Yahoo request (delayed)."""
+    def get(op, crumb):
+        url = ("https://query1.finance.yahoo.com/v7/finance/quote?crumb=" + crumb + "&symbols="
+               + urllib.parse.quote(",".join(symbols)))
+        return json.load(op.open(url, timeout=10))["quoteResponse"]["result"]
+    return {q["symbol"]: (q.get("regularMarketPrice"), q.get("regularMarketChangePercent"))
+            for q in _yahoo_call(get)}
+
+
 def intraday_bars(symbol):
     """Today's (or the last session's) 5-minute bars from Yahoo, regular hours, New York time."""
     def get(op, _c):
