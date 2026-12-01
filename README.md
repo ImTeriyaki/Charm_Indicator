@@ -26,7 +26,7 @@ Open interest is updated once a day, whichever source you use. The price chart a
    ```powershell
    cd "$HOME\Desktop\DAY TRADE\charm_dashboard"
    ```
-3. Install Streamlit (one time):
+3. Install Streamlit and the search add-on, streamlit-searchbox (one time; run it again after updating from GitHub):
    ```powershell
    python -m pip install -r requirements.txt
    ```
@@ -44,9 +44,10 @@ Open interest is updated once a day, whichever source you use. The price chart a
 
 ## Using it
 
-- Click a ticker in the **Watchlist** row at the top. Open **Edit watchlist** to add a ticker or company name (type it, press
-  Enter; "Netflix" becomes NFLX, with other matches offered as one-click swaps) or remove the one you're viewing. The list is saved in `watchlist.json` next to `app.py` (not uploaded to
-  GitHub). On Streamlit Cloud, that file resets whenever the app restarts, and everyone using the app shares it.
+- Type a ticker or company name in the **search box** at the top ("netf" already suggests NFLX · Netflix) and click
+  a suggestion to add it to your watchlist. Click a ticker in the **Watchlist** row to view it, and use **Remove**
+  under the row to drop the one you're viewing. The list is saved in `watchlist.json` next to `app.py` (not uploaded
+  to GitHub). On Streamlit Cloud, that file resets whenever the app restarts, and everyone using the app shares it.
 - In the left sidebar, pick the data source and an expiration: **Today (0DTE)**, **Next expiration**, or
   **Pick a date**.
 - It refreshes on its own every 1 to 5 minutes (slider). Data is cached for 50 seconds.

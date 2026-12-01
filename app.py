@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import altair as alt
 import pandas as pd
 import streamlit as st
+from streamlit_searchbox import st_searchbox
 
 import charm
 import data
@@ -56,35 +57,11 @@ def save_watchlist(w):
         json.dump(w, f)
 
 
-def put_ticker(t, replace=None):
-    w = [x for x in load_watchlist() if x != replace]
+def put_ticker(t):
+    w = load_watchlist()
     if t not in w:
-        w.append(t)
-    save_watchlist(w)
+        save_watchlist(w + [t])
     st.session_state.pick = t
-    st.session_state.pop("alts", None)
-
-
-def add_ticker():
-    """Accepts a ticker or a company name; a name is turned into the best-matching ticker."""
-    q = st.session_state.new_ticker.strip()
-    st.session_state.new_ticker = ""
-    if not q:
-        return
-    try:
-        hits, down = data.search_symbols(q), False
-    except data.DataError:
-        hits, down = [], True
-    if any(sym == q.upper() for sym, _ in hits) or (down and re.fullmatch(r"[A-Za-z0-9.^-]{1,10}", q)):
-        put_ticker(q.upper())  # typed a real ticker (or search is down, so trust it)
-        return
-    if not hits:
-        st.session_state.watch_msg = ("warning", f"No US stock, ETF or index found for '{q}'.")
-        return
-    sym, name = hits[0]
-    put_ticker(sym)
-    st.session_state.watch_msg = ("success", f"'{q}' → added **{sym}** ({name}).")
-    st.session_state.alts = (sym, hits[1:])
 
 
 def remove_ticker(t):
@@ -93,22 +70,32 @@ def remove_ticker(t):
     st.session_state.pick = w[0]
 
 
+@st.cache_data(ttl=86400, show_spinner=False)
+def suggest(term):
+    """Dropdown options while typing: (label, ticker). The typed text is offered too if it looks like a ticker."""
+    term = term.strip()
+    if not term:
+        return []
+    try:
+        hits = data.search_symbols(term, limit=8)
+    except data.DataError:
+        hits = []  # search down: the as-typed option below still works
+    opts = [(f"{sym} · {name}", sym) for sym, name in hits]
+    t = term.upper()
+    if re.fullmatch(r"[A-Z0-9.^-]{1,10}", t) and t not in (sym for sym, _ in hits):
+        opts.append((f"{t} · use exactly as typed", t))
+    return opts
+
+
+# placed above the watchlist row so picking a result can select it before the row is drawn
+st_searchbox(suggest, placeholder="Search a ticker or company (e.g. Netflix) to add it to your watchlist",
+             key="ticker_search", debounce=300, clear_on_submit=True, submit_function=put_ticker)
 watch = load_watchlist()
 if st.session_state.get("pick") not in watch:
     st.session_state.pick = watch[0]
 ticker = st.pills("Watchlist (click a ticker)", watch, key="pick") or watch[0]
-with st.expander("Edit watchlist"):
-    e1, e2 = st.columns([3, 1])
-    e1.text_input("Add a ticker or company name", key="new_ticker",
-                  placeholder="e.g. Netflix or NFLX, then press Enter", on_change=add_ticker)
-    e2.button(f"Remove {ticker}", on_click=remove_ticker, args=(ticker,), disabled=len(watch) == 1)
-    if msg := st.session_state.pop("watch_msg", None):
-        getattr(st, msg[0])(msg[1])
-    added, alts = st.session_state.get("alts", (None, []))
-    if alts and ticker == added:
-        st.caption(f"Not the one you meant? Swap {added} for:")
-        for col, (sym, name) in zip(st.columns(len(alts)), alts):
-            col.button(f"{sym} · {name[:22]}", key=f"alt_{sym}", on_click=put_ticker, args=(sym, added))
+st.button(f"Remove {ticker} from watchlist", on_click=remove_ticker, args=(ticker,), disabled=len(watch) == 1,
+          type="tertiary")
 
 # ---------- sidebar ----------
 with st.sidebar:
