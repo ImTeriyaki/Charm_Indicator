@@ -44,7 +44,10 @@ Open interest is updated once a day, whichever source you use. The price chart a
 
 ## Using it
 
-- In the left sidebar, pick the data source, type a ticker (SPY, QQQ, NVDA...) and choose an expiration:
-  **Today (0DTE)**, **Next expiration**, or **Pick a date**.
+- Click a ticker in the **Watchlist** row at the top. Open **Edit watchlist** to add a ticker (type it, press
+  Enter) or remove the one you're viewing. The list is saved in `watchlist.json` next to `app.py` (not uploaded to
+  GitHub). On Streamlit Cloud, that file resets whenever the app restarts, and everyone using the app shares it.
+- In the left sidebar, pick the data source and an expiration: **Today (0DTE)**, **Next expiration**, or
+  **Pick a date**.
 - It refreshes on its own every 1 to 5 minutes (slider). Data is cached for 50 seconds.
 - Open **How to read this dashboard** at the bottom of the page for the sign convention and what each chart means.

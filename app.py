@@ -1,5 +1,8 @@
 """Charm Exposure dashboard. Run: streamlit run app.py"""
 import datetime as dt
+import json
+import os
+import re
 from zoneinfo import ZoneInfo
 
 import altair as alt
@@ -36,11 +39,58 @@ def bars(ticker):
     return data.intraday_bars(ticker)
 
 
+# ---------- watchlist (saved next to app.py) ----------
+WATCH_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watchlist.json")
+
+
+def load_watchlist():
+    try:
+        with open(WATCH_FILE) as f:
+            return json.load(f) or ["SPY"]
+    except (FileNotFoundError, ValueError):
+        return ["SPY", "QQQ", "NVDA"]
+
+
+def save_watchlist(w):
+    with open(WATCH_FILE, "w") as f:
+        json.dump(w, f)
+
+
+def add_ticker():
+    t = st.session_state.new_ticker.strip().upper()
+    st.session_state.new_ticker = ""
+    if not t:
+        return
+    if not re.fullmatch(r"[A-Z0-9.^-]{1,10}", t):
+        st.session_state.watch_msg = f"'{t}' doesn't look like a ticker."
+        return
+    w = load_watchlist()
+    if t not in w:
+        save_watchlist(w + [t])
+    st.session_state.pick = t
+
+
+def remove_ticker(t):
+    w = [x for x in load_watchlist() if x != t]
+    save_watchlist(w)
+    st.session_state.pick = w[0]
+
+
+watch = load_watchlist()
+if st.session_state.get("pick") not in watch:
+    st.session_state.pick = watch[0]
+ticker = st.pills("Watchlist (click a ticker)", watch, key="pick") or watch[0]
+with st.expander("Edit watchlist"):
+    e1, e2 = st.columns([3, 1])
+    e1.text_input("Add a ticker", key="new_ticker", placeholder="e.g. TSLA, then press Enter", on_change=add_ticker)
+    e2.button(f"Remove {ticker}", on_click=remove_ticker, args=(ticker,), disabled=len(watch) == 1)
+    if msg := st.session_state.pop("watch_msg", None):
+        st.warning(msg)
+
 # ---------- sidebar ----------
 with st.sidebar:
     st.header("Settings")
     provider = st.selectbox("Data source", list(data.PROVIDERS))
-    ticker = st.text_input("Ticker", "SPY").strip().upper()
     mode = st.radio("Expiration", ["Today (0DTE)", "Next expiration", "Pick a date"])
     try:
         exps = expirations(provider, ticker)
