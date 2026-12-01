@@ -47,7 +47,7 @@ WATCH_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watchlist
 def load_watchlist():
     try:
         with open(WATCH_FILE) as f:
-            return json.load(f) or ["SPY"]
+            return json.load(f)
     except (FileNotFoundError, ValueError):
         return ["SPY", "QQQ", "NVDA"]
 
@@ -57,17 +57,13 @@ def save_watchlist(w):
         json.dump(w, f)
 
 
-def put_ticker(t):
+def view(t):
+    st.session_state.view = t
+
+
+def toggle_favorite(t):
     w = load_watchlist()
-    if t not in w:
-        save_watchlist(w + [t])
-    st.session_state.pick = t
-
-
-def remove_ticker(t):
-    w = [x for x in load_watchlist() if x != t]
-    save_watchlist(w)
-    st.session_state.pick = w[0]
+    save_watchlist([x for x in w if x != t] if t in w else w + [t])
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -87,18 +83,31 @@ def suggest(term):
     return opts
 
 
-# placed above the watchlist row so picking a result can select it before the row is drawn
-st_searchbox(suggest, placeholder="Search a ticker or company (e.g. Netflix) to add it to your watchlist",
-             key="ticker_search", debounce=300, clear_on_submit=True, submit_function=put_ticker)
+st_searchbox(suggest, placeholder="Search a ticker or company (e.g. Netflix) to view it",
+             key="ticker_search", debounce=300, clear_on_submit=True, submit_function=view)
 watch = load_watchlist()
-if st.session_state.get("pick") not in watch:
-    st.session_state.pick = watch[0]
-ticker = st.pills("Watchlist (click a ticker)", watch, key="pick") or watch[0]
-st.button(f"Remove {ticker} from watchlist", on_click=remove_ticker, args=(ticker,), disabled=len(watch) == 1,
-          type="tertiary")
+ticker = st.session_state.setdefault("view", (watch or ["SPY"])[0])
+
+# title and favorite star come before the sidebar so they still show if this ticker's data fails to load
+h1, h2 = st.columns([5, 1], vertical_alignment="center")
+h1.title(f"Charm Exposure: {ticker}")
+is_fav = ticker in watch
+h2.button("★ Favorited" if is_fav else "☆ Favorite", on_click=toggle_favorite, args=(ticker,),
+          type="primary" if is_fav else "secondary", width="stretch",
+          help=f"Click to remove {ticker} from favorites" if is_fav else f"Add {ticker} to your favorites")
 
 # ---------- sidebar ----------
 with st.sidebar:
+    st.header("Favorites")
+    if not watch:
+        st.caption("No favorites yet. Search a ticker, then click ☆ Favorite.")
+    # fixed height scrolls once the list is longer than about 8 tickers
+    with st.container(height=360 if len(watch) > 8 else "content", border=False):
+        for t in watch:
+            c1, c2 = st.columns([4, 1], vertical_alignment="center")
+            c1.button(t, key=f"fav_{t}", on_click=view, args=(t,), width="stretch",
+                      type="primary" if t == ticker else "secondary")
+            c2.button("✕", key=f"del_{t}", on_click=toggle_favorite, args=(t,), help=f"Remove {t} from favorites")
     st.header("Settings")
     provider = st.selectbox("Data source", list(data.PROVIDERS))
     mode = st.radio("Expiration", ["Today (0DTE)", "Next expiration", "Pick a date"])
@@ -118,7 +127,6 @@ with st.sidebar:
     every = st.select_slider("Auto-refresh every (minutes)", [1, 2, 3, 4, 5], value=5)
     rate = st.number_input("Risk-free rate", value=0.04, step=0.005, format="%.3f")
 
-st.title(f"Charm Exposure: {ticker}")
 if expiry is None:
     st.info(f"{ticker} has no option expiring today ({today}). Choose **Next expiration** or **Pick a date**.")
     st.stop()

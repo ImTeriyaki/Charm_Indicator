@@ -45,8 +45,9 @@ Open interest is updated once a day, whichever source you use. The price chart a
 ## Using it
 
 - Type a ticker or company name in the **search box** at the top ("netf" already suggests NFLX · Netflix) and click
-  a suggestion to add it to your watchlist. Click a ticker in the **Watchlist** row to view it, and use **Remove**
-  under the row to drop the one you're viewing. The list is saved in `watchlist.json` next to `app.py` (not uploaded
+  a suggestion to view it. Click **☆ Favorite** next to the title to save it; click **★ Favorited** to unsave it.
+- Your favorites are in the **Favorites** panel at the top of the left sidebar: click one to view it, or **✕** to
+  remove it. Past 8 favorites the panel scrolls. They're saved in `watchlist.json` next to `app.py` (not uploaded
   to GitHub). On Streamlit Cloud, that file resets whenever the app restarts, and everyone using the app shares it.
 - In the left sidebar, pick the data source and an expiration: **Today (0DTE)**, **Next expiration**, or
   **Pick a date**.
