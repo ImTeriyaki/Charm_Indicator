@@ -1,4 +1,4 @@
-﻿# Charm Exposure Dashboard
+# Charm Exposure Dashboard
 
 Charm by strike for one expiration (calls, puts and total) and the gamma Anchor, with the price chart, the Anchor, the largest charm strikes and
 your 15-minute opening range. Educational tool, not financial advice.
@@ -51,10 +51,10 @@ Open interest is updated once a day, whichever source you use. The price chart u
 
 ## Using it
 
-- Type a ticker or company name in the **search box** at the top ("netf" already suggests NFLX Â· Netflix) and click
-  a suggestion to view it. Click **â˜† Favorite** next to the title to save it; click **â˜… Favorited** to unsave it.
+- Type a ticker or company name in the **search box** at the top ("netf" already suggests NFLX · Netflix) and click
+  a suggestion to view it. Click **☆ Favorite** next to the title to save it; click **★ Favorited** to unsave it.
 - The **Favorites** widget lists your favorites with today's % change or price (toggle at its top; Yahoo,
-  delayed about 15 min). Click one to view it, or its **â˜…** to remove it. Past 8 favorites it scrolls.
+  delayed about 15 min). Click one to view it, or its **★** to remove it. Past 8 favorites it scrolls.
 - The **Live price (Finnhub)** widget charts real-time trades for the ticker you're viewing, one point per
   second, over the last 5, 15 or 60 minutes. It starts empty and fills from when you open it. Stocks only trade
   9:30 a.m. to 4 p.m. New York; outside those hours you can watch a 24/7 symbol such as `BINANCE:BTCUSDT`.
@@ -69,6 +69,6 @@ Open interest is updated once a day, whichever source you use. The price chart u
 - **On a phone** the page switches to a compact layout by itself: numbers two per row, one charm chart at a
   time (Calls / Puts / Total picker) and shorter charts. Flip **Phone layout** in the sidebar to override it.
 - In the left sidebar, pick the data source and an expiration: **Today (0DTE)**, **Next expiration**, or
-  **Pick a date**.
+  **Pick a date** (a calendar; a day with no options switches to the next expiration).
 - It refreshes on its own every 1 to 5 minutes (slider). Data is cached for 50 seconds.
 - Open **How to read this dashboard** at the bottom of the page for the sign convention and what each chart means.
