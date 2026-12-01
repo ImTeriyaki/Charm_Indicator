@@ -21,12 +21,14 @@ st.set_page_config(page_title="Charm Exposure", layout="wide")
 # Phone screens: Streamlit stacks every column, so keep favorites rows and the title row on one line,
 # show numbers two per row, and shrink the biggest text.
 st.html("""<style>
+/* favorites: slim rows and a small ticker button */
+[class*="st-key-favrow_"] { padding: 0.3rem 0.6rem !important; }
+[class*="st-key-favrow_"] button { min-height: 1.8rem; padding: 0.1rem 0.75rem; }
 @media (max-width: 640px) {
   h1 { font-size: 1.6rem !important; }
   [data-testid="stMetricValue"] { font-size: 1.35rem !important; }
-  .st-key-fav_list [data-testid="stHorizontalBlock"], .st-key-hdr [data-testid="stHorizontalBlock"] {
-    flex-wrap: nowrap !important; }
-  .st-key-fav_list [data-testid="stColumn"], .st-key-hdr [data-testid="stColumn"] { min-width: 0 !important; }
+  .st-key-hdr [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; }
+  .st-key-hdr [data-testid="stColumn"] { min-width: 0 !important; }
   [class*="st-key-mgrid"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
   [class*="st-key-mgrid"] [data-testid="stColumn"] {
     min-width: calc(50% - 0.5rem) !important; flex: 1 1 calc(50% - 0.5rem) !important; }
@@ -447,17 +449,19 @@ def w_favorites(c, width):
     # fixed height scrolls once the list is longer than about 8 tickers
     with st.container(height=380 if len(watch) > 8 else "content", border=False, key="fav_list"):
         for t in watch:
-            a, b, s = st.columns([3, 3, 1], vertical_alignment="center", gap="small")
-            a.button(t, key=f"fav_{t}", on_click=fav_view, args=(t,), width="stretch",
-                     type="primary" if t == ticker else "secondary")
-            price, chg = q.get(t, (None, None))
-            if price is None or chg is None:
-                b.markdown("–")
-            else:
-                text = f"${price:,.2f}" if show == "Price" else f"{chg:+.2f}%"
-                b.markdown(f":{'green' if chg >= 0 else 'red'}[{text}]")
-            s.button("★", key=f"unfav_{t}", on_click=fav_remove, args=(t,), type="tertiary",
-                     help=f"Remove {t} from favorites")
+            # one bordered box per favorite: ticker, value and star side by side (also on phones)
+            with st.container(border=True, horizontal=True, wrap=False, vertical_alignment="center",
+                              horizontal_alignment="distribute", key=f"favrow_{t}"):
+                st.button(t, key=f"fav_{t}", on_click=fav_view, args=(t,), width="content",
+                          type="primary" if t == ticker else "secondary", help=f"View {t}")
+                price, chg = q.get(t, (None, None))
+                if price is None or chg is None:
+                    st.markdown("–", width="content")
+                else:
+                    text = f"${price:,.2f}" if show == "Price" else f"{chg:+.2f}%"
+                    st.markdown(f":{'green' if chg >= 0 else 'red'}[**{text}**]", width="content")
+                st.button("★", key=f"unfav_{t}", on_click=fav_remove, args=(t,), type="tertiary",
+                          width="content", help=f"Remove {t} from favorites")
     st.caption("Delayed about 15 min (Yahoo). Color = up or down vs. yesterday's close. Click ★ to remove.")
 
 
