@@ -10,7 +10,7 @@ import charm
 import data
 
 NY = ZoneInfo("America/New_York")
-GREEN, RED, GOLD, PINK = "#16a34a", "#dc2626", "#eab308", "#ec4899"
+GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b6d4"
 
 st.set_page_config(page_title="Charm Exposure", layout="wide")
 
@@ -94,7 +94,8 @@ def board():
     if df.empty:
         st.info("No contracts with open interest and a usable implied volatility in this strike range.")
         return
-    df = charm.add_charm(df, S, max(T, 300 / (365 * 86400)), rate)  # floor: 5 minutes left
+    Te = max(T, 300 / (365 * 86400))  # floor: 5 minutes left
+    df = charm.add_charm(df, S, Te, rate)
 
     by = df.pivot_table(index="strike", columns="type", values="exposure", aggfunc="sum", fill_value=0)
     by = by.reindex(columns=["call", "put"], fill_value=0)
@@ -119,7 +120,7 @@ def board():
     stacked = abs(charm_peak - anchor["strike"]) <= step * 1.01
     # Magnet: strongest POSITIVE gamma, where dealer hedging pulls price in (shown even when the Anchor repels)
     magnet = by.loc[by["gex"].idxmax()] if by["gex"].max() > 0 else None
-    st.subheader("Anchor and Magnet")
+    st.subheader("Anchor, Magnet and Flip")
     a = st.columns(4)
     if magnet is None:
         a[3].metric("Magnet (most + gamma)", "None", "no positive-gamma strike in range", delta_color="off",
@@ -145,12 +146,30 @@ def board():
         st.warning("Negative-gamma Anchor: not a pin. Dealer hedging can push price away from it or speed moves "
                    "through it.")
 
+    # ---------- Flip: price where total dealer gamma changes sign ----------
+    flip = charm.gamma_flip(df, S, Te, rate, S * (1 - band / 100), S * (1 + band / 100))
+    gex_now = by["gex"].sum()
+    f = st.columns(4)
+    f[0].metric("Flip (gamma changes sign)", "None in range" if flip is None else f"{flip:,.2f}",
+                None if flip is None else f"{(flip / S - 1) * 100:+.2f}% from price", delta_color="off",
+                delta_arrow="off")
+    f[1].metric("Price vs Flip", "-" if flip is None else ("Above" if S > flip else "Below"),
+                f"total gamma now {money(gex_now)}", delta_color="off", delta_arrow="off")
+    if gex_now > 0:
+        f[2].markdown("**Calm zone (positive gamma).** Dealers trade against moves: dips get bought, rips get "
+                      "sold. Moves tend to be slower and fade back.")
+    else:
+        f[2].markdown("**Fast zone (negative gamma).** Dealers trade with moves: drops get sold, rallies get "
+                      "bought. Moves tend to run further and faster.")
+
     top_pos = by.loc[by["net"].idxmax()] if by["net"].max() > 0 else None
     top_neg = by.loc[by["net"].idxmin()] if by["net"].min() < 0 else None
     levels = [(S, "Price", "#6b7280"), (anchor["strike"], f"ANCHOR {anchor['strike']:g}", GOLD)]
     if magnet is not None and magnet["strike"] != anchor["strike"]:
         levels.append((magnet["strike"], f"MAGNET {magnet['strike']:g}", PINK))
-    key_lines = pd.DataFrame([lv for lv in levels if lv[2] in (GOLD, PINK)], columns=["y", "label", "color"])
+    if flip is not None:
+        levels.append((flip, f"FLIP {flip:,.2f}", CYAN))
+    key_lines = pd.DataFrame([lv for lv in levels if lv[2] in (GOLD, PINK, CYAN)], columns=["y", "label", "color"])
     if top_pos is not None:
         levels.append((top_pos["strike"], f"Top + charm {top_pos['strike']:g}", GREEN))
     if top_neg is not None:
@@ -175,10 +194,10 @@ def board():
         col.markdown(f"**{title}**")
         col.altair_chart((bars_ + price + anc).properties(height=520), width="stretch")
     st.caption("Green = positive, red = negative. Dashed grey line = current price. Gold line = Anchor. "
-               "Pink line = Magnet.")
+               "Pink line = Magnet. Cyan line = Flip.")
 
     # ---------- price chart with levels ----------
-    st.subheader("Price with the Anchor, Magnet, charm levels and your 15-minute opening range")
+    st.subheader("Price with the Anchor, Magnet, Flip, charm levels and your 15-minute opening range")
     try:
         px = bars(ticker)
     except Exception as e:
@@ -260,9 +279,21 @@ strike, only the gold Anchor line is drawn.
 - The pull is strongest when price is **near** the Magnet. A Magnet far from price matters less.
 - It describes a hedging *tendency*, not a promise. News and heavy volume override it.
 
-**Anchor and Magnet with your opening-range breakout.** An ORB that breaks *toward* the Magnet (or a magnet
-Anchor) has a natural target. An ORB that breaks *away* from a strong Magnet, especially with charm stacked on
-it, is more likely to stall and drift back. A repel Anchor is friendlier to breakouts.
+**The Flip (cyan line).** The price where *total* dealer gamma changes from negative to positive. It's found by
+re-pricing every option at different stock prices (same IV and time) and finding where the total crosses zero.
+It changes **how** price moves, not **which way**:
+- **Price above the Flip (calm zone, + gamma):** dealers buy dips and sell rips, so moves are slower and tend to
+  fade back. Fading extremes works better; breakouts often stall.
+- **Price below the Flip (fast zone, - gamma):** dealers sell drops and buy rallies, so moves run further and
+  faster. Breakouts and breakdowns tend to follow through.
+- **Crossing the Flip:** a drop that falls *below* the Flip can speed up. A rally back *above* it tends to calm
+  down. It is not a reversal signal by itself.
+- "None in range" means gamma has the same sign across the whole strike range you're showing.
+
+**Anchor, Magnet and Flip with your opening-range breakout.** An ORB that breaks *toward* the Magnet (or a
+magnet Anchor) has a natural target. An ORB that breaks *away* from a strong Magnet, especially with charm stacked
+on it, is more likely to stall and drift back. A repel Anchor is friendlier to breakouts. Breakouts **below the
+Flip** tend to follow through more than breakouts **above** it.
 
 **Limits.** Black-Scholes with no dividends. Open interest is from yesterday's close. Yahoo data is delayed about
 15 minutes. This is an educational tool, not financial advice.

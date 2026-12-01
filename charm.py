@@ -42,6 +42,20 @@ def add_charm(df, S, T, r):
     return df
 
 
+def total_gex(df, spot, T, r):
+    """Total dealer gamma if the stock were at `spot` (same contracts, IV and time)."""
+    return sum((1 if t == "call" else -1) * bs_gamma(spot, k, T, iv, r) * oi
+               for t, k, iv, oi in zip(df["type"], df["strike"], df["iv"], df["oi"])) * 100 * spot * spot * 0.01
+
+
+def gamma_flip(df, S, T, r, lo, hi, n=81):
+    """Price between lo and hi where total dealer gamma changes sign, nearest to S. None if it never does."""
+    grid = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
+    g = [total_gex(df, x, T, r) for x in grid]
+    flips = [a - ga * (b - a) / (gb - ga) for a, b, ga, gb in zip(grid, grid[1:], g, g[1:]) if ga * gb < 0]
+    return min(flips, key=lambda x: abs(x - S)) if flips else None
+
+
 if __name__ == "__main__":
     def analytic(S, K, T, iv, r):  # closed-form charm, q=0, per calendar day
         sT = iv * math.sqrt(T)
@@ -63,4 +77,9 @@ if __name__ == "__main__":
     g = add_charm(pd.DataFrame({"type": ["call", "put"], "strike": [100, 100], "iv": [0.3, 0.3], "oi": [10, 10]}),
                   100, 0.1, 0.04)["gex"]
     assert g[0] > 0 and abs(g[0] + g[1]) < 1e-9  # calls +, puts -, same size
-    print("charm and gamma self-check OK")
+    # flip: puts below, calls above -> gamma negative low, positive high, crossing in between
+    two = pd.DataFrame({"type": ["put", "call"], "strike": [90, 110], "iv": [0.3, 0.3], "oi": [10, 10]})
+    f = gamma_flip(two, 100, 0.1, 0.04, 80, 120)
+    assert f is not None and 90 < f < 110 and abs(total_gex(two, f, 0.1, 0.04)) < 1, f
+    assert gamma_flip(two.iloc[[1]], 100, 0.1, 0.04, 80, 120) is None  # calls only: never negative
+    print("charm, gamma and flip self-check OK")
