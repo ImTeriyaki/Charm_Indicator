@@ -12,6 +12,7 @@ from streamlit_searchbox import st_searchbox
 
 import charm
 import data
+import live
 
 NY = ZoneInfo("America/New_York")
 GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b6d4"
@@ -113,7 +114,7 @@ def suggest(term):
         hits = []  # search down: the as-typed option below still works
     opts = [(f"{sym} · {name}", sym) for sym, name in hits]
     t = term.upper()
-    if re.fullmatch(r"[A-Z0-9.^-]{1,10}", t) and t not in (sym for sym, _ in hits):
+    if re.fullmatch(r"[A-Z0-9.^:-]{1,20}", t) and t not in (sym for sym, _ in hits):
         opts.append((f"{t} · use exactly as typed", t))
     return opts
 
@@ -122,6 +123,7 @@ def suggest(term):
 WIDGETS = {
     "summary": "Price and charm totals",
     "favorites": "Favorites",
+    "live": "Live price (Finnhub)",
     "price": "Price chart with levels",
     "levels": "Anchor, Magnet and Flip",
     "charm": "Charm exposure by strike",
@@ -129,8 +131,8 @@ WIDGETS = {
     "guide": "How to read this dashboard",
 }
 SIZES = {"Small": 4, "Medium": 6, "Large": 8, "Full": 12}  # out of 12 columns per row
-DEFAULT_LAYOUT = [("summary", "Full"), ("favorites", "Small"), ("price", "Large"), ("levels", "Full"),
-                  ("charm", "Full"), ("table", "Medium"), ("guide", "Medium")]
+DEFAULT_LAYOUT = [("summary", "Full"), ("favorites", "Small"), ("live", "Large"), ("price", "Full"),
+                  ("levels", "Full"), ("charm", "Full"), ("table", "Medium"), ("guide", "Medium")]
 
 
 def load_layout():
@@ -302,7 +304,7 @@ def build():
 
 def metric_grid(items, width, key):
     """items: (label, value, note). More per row in wide widgets, fewer in narrow ones; two per row on phones."""
-    n = 4 if width >= 8 else 2 if width >= 6 else 1
+    n = min(4 if width >= 8 else 2 if width >= 6 else 1, len(items))
     with st.container(key=f"mgrid_{key}"):
         for start in range(0, len(items), n):
             for col, (label, value, note) in zip(st.columns(n), items[start:start + n]):
@@ -470,7 +472,51 @@ def w_guide(c, width):
         st.markdown(GUIDE)
 
 
-RENDER = {"summary": w_summary, "favorites": w_favorites, "price": w_price, "levels": w_levels,
+@st.cache_resource(show_spinner=False)
+def live_feed(token):
+    return live.LiveFeed(token)  # one websocket per server, shared by every open page
+
+
+def w_live(c, width):
+    token = os.environ.get("FINNHUB_API_KEY")
+    if not token:
+        return st.info("Add a free Finnhub API key to see live trades: see step 4 in README.md, then restart "
+                       "the dashboard.")
+    live_panel(token, width)
+
+
+@st.fragment(run_every=2)  # redraws only this widget every 2 seconds
+def live_panel(token, width):
+    feed = live_feed(token)
+    symbol = ticker.replace("-", ".")  # Finnhub writes BRK.B where Yahoo writes BRK-B
+    feed.watch(symbol)
+    minutes = {"5 min": 5, "15 min": 15, "60 min": 60}[
+        st.segmented_control("Window", ["5 min", "15 min", "60 min"], default="15 min", key="live_win",
+                             label_visibility="collapsed") or "15 min"]
+    cutoff = (dt.datetime.now(dt.timezone.utc).timestamp() - minutes * 60) * 1000
+    pts = [t for t in list(feed.ticks.get(symbol, [])) if t[0] >= cutoff]
+    if feed.status.startswith("error"):
+        st.error(f"Finnhub {feed.status}. Check FINNHUB_API_KEY.")
+    if not pts:
+        return st.caption(f"Connection: {feed.status}. Waiting for {symbol} trades. Finnhub only sends trades "
+                          "while the stock is trading (9:30 a.m. to 4 p.m. New York for most US stocks), and the "
+                          "chart starts from when you opened it.")
+    df = pd.DataFrame(pts, columns=["ms", "price", "volume"])
+    df["time"] = pd.to_datetime(df["ms"], unit="ms", utc=True).dt.tz_convert(NY).dt.tz_localize(None)
+    per_sec = df.set_index("time")["price"].resample("1s").last().dropna().reset_index()  # busy tickers trade 100s/sec
+    last, first = df["price"].iloc[-1], df["price"].iloc[0]
+    metric_grid([("Last trade", f"${last:,.2f}", f"{df['time'].iloc[-1]:%H:%M:%S} NY"),
+                 (f"Change, last {minutes} min", f"{(last / first - 1) * 100:+.2f}%", f"{last - first:+,.2f}"),
+                 ("Trades", f"{len(df):,}", f"{df['volume'].sum():,.0f} shares")], width, "live")
+    line = alt.Chart(per_sec).mark_line(color=GREEN if last >= first else RED, strokeWidth=2).encode(
+        x=alt.X("time:T", title=None, axis=alt.Axis(format="%H:%M:%S")),
+        y=alt.Y("price:Q", title=None, scale=alt.Scale(zero=False)),
+        tooltip=[alt.Tooltip("time:T", format="%H:%M:%S"), alt.Tooltip("price:Q", format=",.2f")])
+    st.altair_chart(line.properties(height=220 if compact else 280), width="stretch")
+    st.caption(f"Real-time trades from Finnhub, one point per second. Connection: {feed.status}.")
+
+
+RENDER = {"summary": w_summary, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
           "charm": w_charm, "table": w_table, "guide": w_guide}
 
 

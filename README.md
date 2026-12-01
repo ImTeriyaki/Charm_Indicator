@@ -7,6 +7,7 @@ Files:
 - `app.py`: the dashboard
 - `charm.py`: Black-Scholes delta and charm math (`python charm.py` runs its self-check)
 - `data.py`: data sources (Tradytics, Yahoo)
+- `live.py`: Finnhub real-time trades websocket for the Live price widget
 
 ## Data sources
 
@@ -14,6 +15,7 @@ Files:
 |---|---|---|---|
 | Tradytics | Free: 50 calls/day. Plus: $39/mo, 1,000/day. Pro: $69/mo | Live, refreshed about every 30 s | `TRADYTICS_API_KEY` |
 | Yahoo Finance | Free | Delayed about 15 min (labeled DELAYED) | none |
+| Finnhub (Live price widget) | Free plan includes the US-stock trades websocket | Real time, trade by trade | `FINNHUB_API_KEY` |
 
 Each refresh uses 1 Tradytics call, plus 1 per hour to list expirations. A full session at a 5-minute refresh is
 about 80 calls, more than the Free plan's 50 a day. At a 1-minute refresh it's about 400, which needs Plus.
@@ -26,7 +28,7 @@ Open interest is updated once a day, whichever source you use. The price chart a
    ```powershell
    cd "$HOME\Desktop\DAY TRADE\charm_dashboard"
    ```
-3. Install Streamlit and the search add-on, streamlit-searchbox (one time; run it again after updating from GitHub):
+3. Install Streamlit and the add-ons (one time; run it again after updating from GitHub):
    ```powershell
    python -m pip install -r requirements.txt
    ```
@@ -35,7 +37,12 @@ Open interest is updated once a day, whichever source you use. The price chart a
    ```powershell
    setx TRADYTICS_API_KEY "paste-your-key-here"
    ```
-   Keep the key out of files you share or upload.
+   For the **Live price** widget: sign up free at finnhub.io, copy the API key from your dashboard there, and
+   save it the same way:
+   ```powershell
+   setx FINNHUB_API_KEY "paste-your-key-here"
+   ```
+   Keep keys out of files you share or upload. On Streamlit Cloud, put both in the app's **Secrets** instead.
 5. Start the dashboard:
    ```powershell
    python -m streamlit run app.py --server.address localhost
@@ -48,6 +55,10 @@ Open interest is updated once a day, whichever source you use. The price chart a
   a suggestion to view it. Click **☆ Favorite** next to the title to save it; click **★ Favorited** to unsave it.
 - The **Favorites** widget lists your favorites with today's % change or price (toggle at its top; Yahoo,
   delayed about 15 min). Click one to view it, or its **★** to remove it. Past 8 favorites it scrolls.
+- The **Live price (Finnhub)** widget charts real-time trades for the ticker you're viewing, one point per
+  second, over the last 5, 15 or 60 minutes. It starts empty and fills from when you open it. Stocks only trade
+  9:30 a.m. to 4 p.m. New York; outside those hours you can watch a 24/7 symbol such as `BINANCE:BTCUSDT`.
+  Finnhub's free plan allows one live connection per key, so your PC and Streamlit Cloud copies may clash.
 - Click **Customize layout** at the top of the sidebar to show or hide widgets, move them up or down, and set
   each one's width (Small = 1/3 of a row, Medium = 1/2, Large = 2/3, Full = whole row). Widgets fill rows left
   to right.
