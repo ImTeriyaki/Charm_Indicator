@@ -19,7 +19,7 @@ Files:
 
 Each refresh uses 1 Tradytics call, plus 1 per hour to list expirations. A full session at a 5-minute refresh is
 about 80 calls, more than the Free plan's 50 a day. At a 1-minute refresh it's about 400, which needs Plus.
-Open interest is updated once a day, whichever source you use. The price chart always uses Yahoo 5-minute bars.
+Open interest is updated once a day, whichever source you use. The price chart uses Yahoo 5-minute bars, extended with live Finnhub trades when a Finnhub key is set.
 
 ## Run it on Windows
 
@@ -59,6 +59,8 @@ Open interest is updated once a day, whichever source you use. The price chart a
   second, over the last 5, 15 or 60 minutes. It starts empty and fills from when you open it. Stocks only trade
   9:30 a.m. to 4 p.m. New York; outside those hours you can watch a 24/7 symbol such as `BINANCE:BTCUSDT`.
   Finnhub's free plan allows one live connection per key, so your PC and Streamlit Cloud copies may clash.
+- The **Price chart with levels** shows today's Yahoo 5-minute bars (orange, delayed) and, with a Finnhub key,
+  continues them with live trades (green, one point per 15 seconds), redrawing every 5 seconds.
 - Click **Customize layout** at the top of the sidebar to show or hide widgets, move them up or down, and set
   each one's width (Small = 1/3 of a row, Medium = 1/2, Large = 2/3, Full = whole row). Widgets fill rows left
   to right.

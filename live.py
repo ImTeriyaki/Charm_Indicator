@@ -3,11 +3,28 @@
 One LiveFeed per dashboard server runs in a background thread. The API key stays on the server.
 """
 import json
+import sys
 import threading
 import time
+import types
 from collections import deque
 
 import websocket  # websocket-client
+
+# Finnhub allows one connection per key and rate-limits new ones. Streamlit re-imports this file whenever the
+# app's code changes, which would start a second connection, so the feeds live in a registry module that has no
+# file and therefore is never reloaded.
+_REG = sys.modules.setdefault("_charm_live_registry", types.ModuleType("_charm_live_registry"))
+if not hasattr(_REG, "feeds"):
+    _REG.feeds, _REG.lock = {}, threading.Lock()
+
+
+def get_feed(token):
+    """The one LiveFeed for this key in this server process."""
+    with _REG.lock:
+        if token not in _REG.feeds:
+            _REG.feeds[token] = LiveFeed(token)
+        return _REG.feeds[token]
 
 
 class LiveFeed:
@@ -35,8 +52,8 @@ class LiveFeed:
             self.ws = websocket.WebSocketApp(f"wss://ws.finnhub.io?token={self.token}", on_open=self._open,
                                              on_message=self._message, on_error=self._error)
             self.ws.run_forever(ping_interval=30, ping_timeout=10)
-            # back off longer after an error (a bad key would otherwise retry forever every few seconds)
-            time.sleep(60 if self.status.startswith("error") else 5)
+            # a rejected key or Finnhub's rate limit needs a long wait; a dropped connection retries fast
+            time.sleep(60 if self.status.startswith(("error", "rate limited")) else 5)
             if not self.status.startswith("error"):
                 self.status = "reconnecting"
 
@@ -58,4 +75,11 @@ class LiveFeed:
             self.status = "error: " + str(msg.get("msg", "unknown"))
 
     def _error(self, ws, err):
-        self.status = f"error: {err}"
+        text = str(err)
+        # only a refused handshake means the key is wrong; anything else is a dropped connection that will retry
+        if any(code in text for code in ("401", "403", "Unauthorized", "Forbidden")):
+            self.status = f"error: Finnhub refused the key ({text[:120]})"
+        elif "429" in text:
+            self.status = "rate limited by Finnhub (too many new connections); retrying in a minute"
+        else:
+            self.status = f"reconnecting after: {text[:120]}"

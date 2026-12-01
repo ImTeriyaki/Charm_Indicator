@@ -397,33 +397,68 @@ def w_charm(c, width):
 
 
 def w_price(c, width):
+    price_panel(c, width)
+
+
+@st.fragment(run_every=5)  # redraws only this chart every 5 seconds so live trades show up
+def price_panel(c, width):
     try:
-        px = bars(ticker)
-    except Exception as e:
-        return st.warning(f"Price chart unavailable: {e}")
-    if px.empty:
-        return st.caption("No price bars yet today.")
+        px = bars(ticker)  # Yahoo 5-minute bars, about 15 minutes delayed, cached 50 s
+    except Exception:
+        px = pd.DataFrame()
+    if px.empty:  # e.g. symbols Yahoo doesn't carry: the chart shows live trades only
+        px = pd.DataFrame({"time": pd.Series(dtype="datetime64[ns]"), "high": [], "low": [], "close": []})
+    else:  # keep New York wall time; charts convert time-zone-aware times to the PC's zone
+        px = px.assign(time=px["time"].dt.tz_localize(None))
+    day = px["time"].dt.date.max() if not px.empty else None
+    if day is not None:
+        px = px[px["time"].dt.date == day]
+    lines = [px[["time", "close"]].assign(source="Yahoo 5-min (delayed)")]
+
+    # live part: Finnhub trades after the last Yahoo bar, one point per 15 seconds
+    token = os.environ.get("FINNHUB_API_KEY")
+    live_note = "Add a Finnhub key to extend this chart with live trades."
+    if token:
+        feed = live_feed(token)
+        symbol = ticker.replace("-", ".")
+        feed.watch(symbol)
+        ticks = pd.DataFrame(list(feed.ticks.get(symbol, [])), columns=["ms", "close", "volume"])
+        if not ticks.empty:
+            ticks["time"] = pd.to_datetime(ticks["ms"], unit="ms", utc=True).dt.tz_convert(NY).dt.tz_localize(None)
+            if day is not None:
+                ticks = ticks[(ticks["time"].dt.date == day) & (ticks["time"] > px["time"].max())]
+            live = ticks.set_index("time")["close"].resample("15s").last().dropna().reset_index()
+            if not live.empty:
+                if not px.empty:  # start the live line at the last Yahoo bar so the two connect
+                    live = pd.concat([px[["time", "close"]].tail(1), live])
+                lines.append(live.assign(source="Finnhub live"))
+        live_note = f"Live from Finnhub after the last Yahoo bar (connection: {feed.status})."
+    data_ = pd.concat(lines)
+    if data_.empty:
+        return st.caption("No price data yet today.")
+
     levels = list(c.get("levels", []))
-    day = px["time"].dt.date.max()
-    px = px[px["time"].dt.date == day]
     orb = px[(px["time"].dt.time >= dt.time(9, 30)) & (px["time"].dt.time < dt.time(9, 45))]
     if not orb.empty:
         levels += [(orb["high"].max(), f"OR high {orb['high'].max():.2f}", "#2563eb"),
                    (orb["low"].min(), f"OR low {orb['low'].min():.2f}", "#2563eb")]
-    px = px.assign(time=px["time"].dt.tz_localize(None))  # keep New York wall time; charts convert aware times to the PC's zone
-    chart = alt.Chart(px).mark_line(color="#f59e0b", strokeWidth=2).encode(
-        x=alt.X("time:T", title=f"{day} · NY time · delayed" if compact
-                  else f"{day} (New York, 5-min bars, Yahoo, delayed)"),
+    chart = alt.Chart(data_).mark_line(strokeWidth=2).encode(
+        x=alt.X("time:T", title=None, axis=alt.Axis(format="%H:%M")),
         y=alt.Y("close:Q", title="Price", scale=alt.Scale(zero=False)),
-        tooltip=[alt.Tooltip("time:T", format="%H:%M"), "close:Q"])
+        color=alt.Color("source:N", title=None, legend=alt.Legend(orient="top"),
+                        scale=alt.Scale(domain=["Yahoo 5-min (delayed)", "Finnhub live"],
+                                        range=["#f59e0b", "#a3e635"])),
+        tooltip=[alt.Tooltip("time:T", format="%H:%M:%S"), alt.Tooltip("close:Q", format=",.2f"), "source:N"])
     if levels:
         lv = pd.DataFrame(levels, columns=["y", "label", "color"])
         chart += alt.Chart(lv).mark_rule(strokeDash=[6, 4]).encode(y="y:Q", color=alt.Color("color:N", scale=None))
         chart += alt.Chart(lv).mark_text(align="left", dx=4, dy=-6).encode(
             y="y:Q", x=alt.value(4), text="label:N", color=alt.Color("color:N", scale=None))
-    st.altair_chart(chart.properties(height=280 if compact else 380), width="stretch")
-    st.caption("Blue = your 15-minute opening range. Gold = Anchor, pink = Magnet, cyan = Flip, green/red = "
-               "largest + and - charm strikes.")
+    # the line colors by source while the level lines use fixed colors: keep the two color scales apart
+    st.altair_chart(chart.resolve_scale(color="independent").properties(height=280 if compact else 380),
+                    width="stretch")
+    st.caption(f"New York time. {live_note} Blue = your 15-minute opening range. Gold = Anchor, pink = Magnet, "
+               "cyan = Flip, green/red = largest + and - charm strikes.")
 
 
 def w_table(c, width):
@@ -472,9 +507,8 @@ def w_guide(c, width):
         st.markdown(GUIDE)
 
 
-@st.cache_resource(show_spinner=False)
 def live_feed(token):
-    return live.LiveFeed(token)  # one websocket per server, shared by every open page
+    return live.get_feed(token)  # one websocket per server, shared by every open page
 
 
 def w_live(c, width):
@@ -496,7 +530,7 @@ def live_panel(token, width):
     cutoff = (dt.datetime.now(dt.timezone.utc).timestamp() - minutes * 60) * 1000
     pts = [t for t in list(feed.ticks.get(symbol, [])) if t[0] >= cutoff]
     if feed.status.startswith("error"):
-        st.error(f"Finnhub {feed.status}. Check FINNHUB_API_KEY.")
+        st.error(f"Finnhub {feed.status}. Check FINNHUB_API_KEY, then restart the dashboard.")
     if not pts:
         return st.caption(f"Connection: {feed.status}. Waiting for {symbol} trades. Finnhub only sends trades "
                           "while the stock is trading (9:30 a.m. to 4 p.m. New York for most US stocks), and the "
