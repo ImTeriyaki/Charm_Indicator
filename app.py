@@ -228,7 +228,15 @@ with st.sidebar:
         exps, exp_error = [], str(e)
     today = dt.datetime.now(NY).date().isoformat()
     if mode == "Pick a date":
-        expiry = st.selectbox("Expiration date", exps)
+        # shortcut: st.date_input can't grey out non-expiration days, so a picked day snaps to the next expiration
+        dates = [dt.date.fromisoformat(e) for e in exps]
+        picked = st.date_input("Expiration date", value=dates[0] if dates else None,
+                               min_value=dates[0] if dates else None, max_value=dates[-1] if dates else None,
+                               format="MM/DD/YYYY", disabled=not dates)
+        expiry = next((e for e in exps if picked and e >= picked.isoformat()), None)
+        if expiry and expiry != picked.isoformat():
+            st.caption(f"No options expire on {picked:%b %d}. Showing the next expiration, "
+                       f"{dt.date.fromisoformat(expiry):%a %b %d}.")
     elif mode == "Today (0DTE)":
         expiry = today if today in exps else None
     else:
