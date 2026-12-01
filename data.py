@@ -123,6 +123,17 @@ def yahoo_chain(symbol, expiry):
     return pd.DataFrame(rows, columns=COLS), info
 
 
+def search_symbols(query, limit=5):
+    """Yahoo name/ticker search -> [(symbol, name)], US stocks, ETFs and indexes only (those have the options)."""
+    def get(op, _c):
+        url = ("https://query1.finance.yahoo.com/v1/finance/search?newsCount=0&quotesCount=15&q="
+               + urllib.parse.quote(query))
+        return json.load(op.open(url, timeout=10)).get("quotes", [])
+    hits = [(q["symbol"], q.get("shortname") or q.get("longname") or "") for q in _yahoo_call(get)
+            if q.get("quoteType") in ("EQUITY", "ETF", "INDEX") and "." not in q.get("symbol", ".")]
+    return hits[:limit]
+
+
 def intraday_bars(symbol):
     """Today's (or the last session's) 5-minute bars from Yahoo, regular hours, New York time."""
     def get(op, _c):

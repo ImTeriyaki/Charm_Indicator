@@ -56,18 +56,35 @@ def save_watchlist(w):
         json.dump(w, f)
 
 
-def add_ticker():
-    t = st.session_state.new_ticker.strip().upper()
-    st.session_state.new_ticker = ""
-    if not t:
-        return
-    if not re.fullmatch(r"[A-Z0-9.^-]{1,10}", t):
-        st.session_state.watch_msg = f"'{t}' doesn't look like a ticker."
-        return
-    w = load_watchlist()
+def put_ticker(t, replace=None):
+    w = [x for x in load_watchlist() if x != replace]
     if t not in w:
-        save_watchlist(w + [t])
+        w.append(t)
+    save_watchlist(w)
     st.session_state.pick = t
+    st.session_state.pop("alts", None)
+
+
+def add_ticker():
+    """Accepts a ticker or a company name; a name is turned into the best-matching ticker."""
+    q = st.session_state.new_ticker.strip()
+    st.session_state.new_ticker = ""
+    if not q:
+        return
+    try:
+        hits, down = data.search_symbols(q), False
+    except data.DataError:
+        hits, down = [], True
+    if any(sym == q.upper() for sym, _ in hits) or (down and re.fullmatch(r"[A-Za-z0-9.^-]{1,10}", q)):
+        put_ticker(q.upper())  # typed a real ticker (or search is down, so trust it)
+        return
+    if not hits:
+        st.session_state.watch_msg = ("warning", f"No US stock, ETF or index found for '{q}'.")
+        return
+    sym, name = hits[0]
+    put_ticker(sym)
+    st.session_state.watch_msg = ("success", f"'{q}' → added **{sym}** ({name}).")
+    st.session_state.alts = (sym, hits[1:])
 
 
 def remove_ticker(t):
@@ -82,10 +99,16 @@ if st.session_state.get("pick") not in watch:
 ticker = st.pills("Watchlist (click a ticker)", watch, key="pick") or watch[0]
 with st.expander("Edit watchlist"):
     e1, e2 = st.columns([3, 1])
-    e1.text_input("Add a ticker", key="new_ticker", placeholder="e.g. TSLA, then press Enter", on_change=add_ticker)
+    e1.text_input("Add a ticker or company name", key="new_ticker",
+                  placeholder="e.g. Netflix or NFLX, then press Enter", on_change=add_ticker)
     e2.button(f"Remove {ticker}", on_click=remove_ticker, args=(ticker,), disabled=len(watch) == 1)
     if msg := st.session_state.pop("watch_msg", None):
-        st.warning(msg)
+        getattr(st, msg[0])(msg[1])
+    added, alts = st.session_state.get("alts", (None, []))
+    if alts and ticker == added:
+        st.caption(f"Not the one you meant? Swap {added} for:")
+        for col, (sym, name) in zip(st.columns(len(alts)), alts):
+            col.button(f"{sym} · {name[:22]}", key=f"alt_{sym}", on_click=put_ticker, args=(sym, added))
 
 # ---------- sidebar ----------
 with st.sidebar:
