@@ -260,6 +260,11 @@ def build():
     if T <= 0:
         return {**c, "msg": ("info", f"The {expiry} options have expired. Pick a later expiration.")}
     df = df.dropna()
+    if df["oi"].sum() == 0:
+        return {**c, "msg": ("info", f"{info['source']} shows open interest as 0 for every {ticker} {expiry} "
+                                     "contract (Yahoo resets it overnight and refills it around the open). Charm, "
+                                     "Anchor, Magnet and Flip need open interest: switch the data source to "
+                                     "Tradytics, or try again after 9:30 a.m. New York.")}
     df = df[(df["iv"] > 0.01) & (df["iv"] < 5) & (df["oi"] > 0) & ((df["strike"] / S - 1).abs() <= band / 100)]
     if df.empty:
         return {**c, "msg": ("info", "No contracts with open interest and a usable implied volatility in this "
