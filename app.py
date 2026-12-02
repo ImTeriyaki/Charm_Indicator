@@ -220,7 +220,9 @@ with st.sidebar:
               help="One charm chart at a time and shorter charts. Turns on by itself on phones.")
 
     st.header("Settings")
-    provider = st.selectbox("Data source", list(data.PROVIDERS))
+    # Yahoo by default so opening the page doesn't spend Tradytics' 50 calls a day
+    provider = st.selectbox("Data source", list(data.PROVIDERS),
+                            index=list(data.PROVIDERS).index("Yahoo Finance (free, delayed)"))
     mode = st.radio("Expiration", ["Today (0DTE)", "Next expiration", "Pick a date"])
     try:
         exps, exp_error = expirations(provider, ticker), None
