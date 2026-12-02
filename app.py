@@ -246,12 +246,6 @@ with st.sidebar:
     band = st.slider("Show strikes within ± % of price", 1, 20, 5)
     every = st.select_slider("Auto-refresh every (minutes)", [1, 2, 3, 4, 5], value=5)
     rate = st.number_input("Risk-free rate", value=0.04, step=0.005, format="%.3f")
-    # level lines are told apart by their color, so the toggles map names to colors
-    LINE_COLORS = {"Anchor": [GOLD], "Magnet": [PINK], "Flip": [CYAN], "Charm strikes": [GREEN, RED],
-                   "Opening range": ["#2563eb"], "Price": ["#6b7280"]}
-    shown = st.pills("Lines on the charts", list(LINE_COLORS), selection_mode="multi",
-                     default=list(LINE_COLORS), key="shown_lines", help="Click to hide or show each line.")
-    visible = {col for name in shown for col in LINE_COLORS[name]}
 
 
 # ---------- data for the data widgets ----------
@@ -385,7 +379,19 @@ def w_levels(c, width):
                     "Moves tend to run further and faster.")
 
 
+# level lines are told apart by their color, so the toggles map names to colors
+LINE_COLORS = {"Anchor": [GOLD], "Magnet": [PINK], "Flip": [CYAN], "Charm strikes": [GREEN, RED],
+               "Opening range": ["#2563eb"], "Price": ["#6b7280"]}
+
+
+def visible_colors():
+    """Colors of the lines switched on in the price chart's toggles (all of them until it is drawn)."""
+    shown = st.session_state.get("shown_lines", list(LINE_COLORS))
+    return {col for name in shown for col in LINE_COLORS[name]}
+
+
 def charm_chart(c, key):
+    visible = visible_colors()
     d = c["by"][["strike", key]].rename(columns={key: "exposure"}).assign(zero=0.0)
     d["sign"] = d["exposure"].map(lambda v: "Positive" if v >= 0 else "Negative")
     d["label"] = d["exposure"].map(money)
@@ -422,6 +428,9 @@ def w_charm(c, width):
 
 
 def w_price(c, width):
+    # outside the 5-second fragment so a click also redraws the charm charts
+    st.pills("Lines", list(LINE_COLORS), selection_mode="multi", default=list(LINE_COLORS), key="shown_lines",
+             label_visibility="collapsed", help="Click to hide or show each line on the price and charm charts.")
     price_panel(c, width)
 
 
@@ -512,6 +521,7 @@ def price_panel(c, width):
     chart += hb.mark_circle(clip=True, size=60, color="white").encode(x=X, y=Y).transform_filter(hover)
     chart += hb.mark_text(clip=True, align="left", dx=8, dy=-10, fontWeight="bold", fontSize=13, color="white").encode(
         x=X, y=Y, text=alt.Text("close:Q", format=",.2f")).transform_filter(hover)
+    visible = visible_colors()
     levels = [lv for lv in levels if lv[2] in visible]
     if levels:
         lv = pd.DataFrame(levels, columns=["y", "label", "color"])
