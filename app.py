@@ -482,28 +482,30 @@ def price_panel(c, width):
                 alt.Tooltip("high:Q", format=",.2f"), alt.Tooltip("low:Q", format=",.2f"),
                 alt.Tooltip("close:Q", format=",.2f"), alt.Tooltip("source:N", title="Source")]
         base = alt.Chart(cd)
-        chart = (base.mark_rule().encode(x=X, y=alt.Y("low:Q", title="Price", scale=alt.Scale(zero=False)),
+        chart = (base.mark_rule(clip=True).encode(x=X, y=alt.Y("low:Q", title="Price", scale=alt.Scale(zero=False)),
                                           y2="high:Q", color=updown)
-                 + base.mark_bar().encode(x="x0:T", x2="x1:T", y="open:Q", y2="close:Q", color=updown))
+                 + base.mark_bar(clip=True).encode(x="x0:T", x2="x1:T", y="open:Q", y2="close:Q", color=updown))
         hov = cd
     else:
         hov = data_.assign(t=data_["time"])
-        chart = alt.Chart(hov).mark_line(strokeWidth=2).encode(
+        chart = alt.Chart(hov).mark_line(clip=True, strokeWidth=2).encode(
             x=X, y=Y, color=alt.Color("source:N", title=None, legend=alt.Legend(orient="top"),
                                       scale=alt.Scale(domain=[YAHOO, LIVE], range=["#f59e0b", "#a3e635"])))
         tips = [alt.Tooltip("time:T", title="Time", format="%H:%M:%S"),
                 alt.Tooltip("close:Q", title="Price", format=",.2f"), alt.Tooltip("source:N", title="Source")]
     # crosshair: snaps to the nearest bar or point under the pointer and prints its price
     hb = alt.Chart(hov)
-    chart += hb.mark_point(opacity=0, size=200).encode(x=X, y=Y, tooltip=tips).add_params(hover)
-    chart += hb.mark_rule(color="#9ca3af", strokeDash=[2, 2]).encode(x=X).transform_filter(hover)
-    chart += hb.mark_circle(size=60, color="white").encode(x=X, y=Y).transform_filter(hover)
-    chart += hb.mark_text(align="left", dx=8, dy=-10, fontWeight="bold", fontSize=13, color="white").encode(
+    # zoom: scroll wheel or pinch zooms, drag pans, double-click resets (shared by every layer's scales)
+    zoom = alt.selection_interval(bind="scales")
+    chart += hb.mark_point(clip=True, opacity=0, size=200).encode(x=X, y=Y, tooltip=tips).add_params(hover, zoom)
+    chart += hb.mark_rule(clip=True, color="#9ca3af", strokeDash=[2, 2]).encode(x=X).transform_filter(hover)
+    chart += hb.mark_circle(clip=True, size=60, color="white").encode(x=X, y=Y).transform_filter(hover)
+    chart += hb.mark_text(clip=True, align="left", dx=8, dy=-10, fontWeight="bold", fontSize=13, color="white").encode(
         x=X, y=Y, text=alt.Text("close:Q", format=",.2f")).transform_filter(hover)
     if levels:
         lv = pd.DataFrame(levels, columns=["y", "label", "color"])
-        chart += alt.Chart(lv).mark_rule(strokeDash=[6, 4]).encode(y="y:Q", color=alt.Color("color:N", scale=None))
-        chart += alt.Chart(lv).mark_text(align="left", dx=4, dy=-6).encode(
+        chart += alt.Chart(lv).mark_rule(clip=True, strokeDash=[6, 4]).encode(y="y:Q", color=alt.Color("color:N", scale=None))
+        chart += alt.Chart(lv).mark_text(clip=True, align="left", dx=4, dy=-6).encode(
             y="y:Q", x=alt.value(4), text="label:N", color=alt.Color("color:N", scale=None))
     # the line colors by source while the level lines use fixed colors: keep the two color scales apart
     st.altair_chart(chart.resolve_scale(color="independent").properties(height=280 if compact else 380),
