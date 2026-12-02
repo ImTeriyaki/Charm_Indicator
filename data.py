@@ -152,7 +152,7 @@ def intraday_bars(symbol):
     j = _yahoo_call(get)
     q = j["indicators"]["quote"][0]
     t = pd.to_datetime(j.get("timestamp", []), unit="s", utc=True).tz_convert("America/New_York")
-    return pd.DataFrame({"time": t, "high": q.get("high", []), "low": q.get("low", []),
+    return pd.DataFrame({"time": t, "open": q.get("open", []), "high": q.get("high", []), "low": q.get("low", []),
                          "close": q.get("close", [])}).dropna()
 
 

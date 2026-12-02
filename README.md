@@ -60,7 +60,8 @@ Open interest is updated once a day, whichever source you use. The price chart u
   9:30 a.m. to 4 p.m. New York; outside those hours you can watch a 24/7 symbol such as `BINANCE:BTCUSDT`.
   Finnhub's free plan allows one live connection per key, so your PC and Streamlit Cloud copies may clash.
 - The **Price chart with levels** shows today's Yahoo 5-minute bars (orange, delayed) and, with a Finnhub key,
-  continues them with live trades (green, one point per 15 seconds), redrawing every 5 seconds.
+  continues them with live trades (green, one point per 15 seconds), redrawing every 5 seconds. Switch between
+  **Line** and **Candles** (5-minute) at its top; hover anywhere on it to see the price at that time.
 - Click **Customize layout** at the top of the sidebar to show or hide widgets, move them up or down, and set
   each one's width (Small = 1/3 of a row, Medium = 1/2, Large = 2/3, Full = whole row). Widgets fill rows left
   to right.

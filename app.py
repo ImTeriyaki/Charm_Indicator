@@ -420,15 +420,19 @@ def price_panel(c, width):
     except Exception:
         px = pd.DataFrame()
     if px.empty:  # e.g. symbols Yahoo doesn't carry: the chart shows live trades only
-        px = pd.DataFrame({"time": pd.Series(dtype="datetime64[ns]"), "high": [], "low": [], "close": []})
+        px = pd.DataFrame({"time": pd.Series(dtype="datetime64[ns]"), "open": [], "high": [], "low": [], "close": []})
     else:  # keep New York wall time; charts convert time-zone-aware times to the PC's zone
         px = px.assign(time=px["time"].dt.tz_localize(None))
     day = px["time"].dt.date.max() if not px.empty else None
     if day is not None:
         px = px[px["time"].dt.date == day]
-    lines = [px[["time", "close"]].assign(source="Yahoo 5-min (delayed)")]
+    style = st.segmented_control("Chart style", ["Line", "Candles"], default="Line", key="px_style",
+                                 label_visibility="collapsed") or "Line"
+    YAHOO, LIVE = "Yahoo 5-min (delayed)", "Finnhub live"
+    lines = [px[["time", "close"]].assign(source=YAHOO)]
+    candles = [px.assign(source=YAHOO)]
 
-    # live part: Finnhub trades after the last Yahoo bar, one point per 15 seconds
+    # live part: Finnhub trades after the last Yahoo bar, one point per 15 seconds (or 5-minute candles)
     token = os.environ.get("FINNHUB_API_KEY")
     live_note = "Add a Finnhub key to extend this chart with live trades."
     if token:
@@ -444,7 +448,12 @@ def price_panel(c, width):
             if not live.empty:
                 if not px.empty:  # start the live line at the last Yahoo bar so the two connect
                     live = pd.concat([px[["time", "close"]].tail(1), live])
-                lines.append(live.assign(source="Finnhub live"))
+                lines.append(live.assign(source=LIVE))
+            # candles: Yahoo times are bar starts, so live candles begin where the last Yahoo bar ends
+            if not px.empty:
+                ticks = ticks[ticks["time"] >= px["time"].max() + pd.Timedelta(minutes=5)]
+            ohlc = ticks.set_index("time")["close"].resample("5min").ohlc().dropna().reset_index()
+            candles.append(ohlc.assign(source=LIVE))
         live_note = f"Live from Finnhub after the last Yahoo bar (connection: {feed.status})."
     data_ = pd.concat(lines)
     if data_.empty:
@@ -455,13 +464,40 @@ def price_panel(c, width):
     if not orb.empty:
         levels += [(orb["high"].max(), f"OR high {orb['high'].max():.2f}", "#2563eb"),
                    (orb["low"].min(), f"OR low {orb['low'].min():.2f}", "#2563eb")]
-    chart = alt.Chart(data_).mark_line(strokeWidth=2).encode(
-        x=alt.X("time:T", title=None, axis=alt.Axis(format="%H:%M")),
-        y=alt.Y("close:Q", title="Price", scale=alt.Scale(zero=False)),
-        color=alt.Color("source:N", title=None, legend=alt.Legend(orient="top"),
-                        scale=alt.Scale(domain=["Yahoo 5-min (delayed)", "Finnhub live"],
-                                        range=["#f59e0b", "#a3e635"])),
-        tooltip=[alt.Tooltip("time:T", format="%H:%M:%S"), alt.Tooltip("close:Q", format=",.2f"), "source:N"])
+    X = alt.X("t:T", title=None, axis=alt.Axis(format="%H:%M"))
+    Y = alt.Y("close:Q", title="Price", scale=alt.Scale(zero=False))
+    hover = alt.selection_point(nearest=True, on="pointerover", fields=["t"], empty=False, clear="pointerout")
+    if style == "Candles":
+        cd = pd.concat(candles).dropna(subset=["open", "close"])
+        if cd.empty:
+            return st.caption("No candles yet today.")
+        # each bar covers its 5 minutes with a small gap; the wick and the hover point sit in the middle
+        cd = cd.assign(t=cd["time"] + pd.Timedelta(seconds=150), x0=cd["time"] + pd.Timedelta(seconds=30),
+                       x1=cd["time"] + pd.Timedelta(seconds=270),
+                       dir=(cd["close"] >= cd["open"]).map({True: "up", False: "down"}))
+        updown = alt.Color("dir:N", legend=None, scale=alt.Scale(domain=["up", "down"], range=[GREEN, RED]))
+        tips = [alt.Tooltip("time:T", title="5-min bar", format="%H:%M"), alt.Tooltip("open:Q", format=",.2f"),
+                alt.Tooltip("high:Q", format=",.2f"), alt.Tooltip("low:Q", format=",.2f"),
+                alt.Tooltip("close:Q", format=",.2f"), alt.Tooltip("source:N", title="Source")]
+        base = alt.Chart(cd)
+        chart = (base.mark_rule().encode(x=X, y=alt.Y("low:Q", title="Price", scale=alt.Scale(zero=False)),
+                                          y2="high:Q", color=updown)
+                 + base.mark_bar().encode(x="x0:T", x2="x1:T", y="open:Q", y2="close:Q", color=updown))
+        hov = cd
+    else:
+        hov = data_.assign(t=data_["time"])
+        chart = alt.Chart(hov).mark_line(strokeWidth=2).encode(
+            x=X, y=Y, color=alt.Color("source:N", title=None, legend=alt.Legend(orient="top"),
+                                      scale=alt.Scale(domain=[YAHOO, LIVE], range=["#f59e0b", "#a3e635"])))
+        tips = [alt.Tooltip("time:T", title="Time", format="%H:%M:%S"),
+                alt.Tooltip("close:Q", title="Price", format=",.2f"), alt.Tooltip("source:N", title="Source")]
+    # crosshair: snaps to the nearest bar or point under the pointer and prints its price
+    hb = alt.Chart(hov)
+    chart += hb.mark_point(opacity=0, size=200).encode(x=X, y=Y, tooltip=tips).add_params(hover)
+    chart += hb.mark_rule(color="#9ca3af", strokeDash=[2, 2]).encode(x=X).transform_filter(hover)
+    chart += hb.mark_circle(size=60, color="white").encode(x=X, y=Y).transform_filter(hover)
+    chart += hb.mark_text(align="left", dx=8, dy=-10, fontWeight="bold", fontSize=13, color="white").encode(
+        x=X, y=Y, text=alt.Text("close:Q", format=",.2f")).transform_filter(hover)
     if levels:
         lv = pd.DataFrame(levels, columns=["y", "label", "color"])
         chart += alt.Chart(lv).mark_rule(strokeDash=[6, 4]).encode(y="y:Q", color=alt.Color("color:N", scale=None))
