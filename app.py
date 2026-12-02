@@ -246,6 +246,12 @@ with st.sidebar:
     band = st.slider("Show strikes within ± % of price", 1, 20, 5)
     every = st.select_slider("Auto-refresh every (minutes)", [1, 2, 3, 4, 5], value=5)
     rate = st.number_input("Risk-free rate", value=0.04, step=0.005, format="%.3f")
+    # level lines are told apart by their color, so the toggles map names to colors
+    LINE_COLORS = {"Anchor": [GOLD], "Magnet": [PINK], "Flip": [CYAN], "Charm strikes": [GREEN, RED],
+                   "Opening range": ["#2563eb"], "Price": ["#6b7280"]}
+    shown = st.pills("Lines on the charts", list(LINE_COLORS), selection_mode="multi",
+                     default=list(LINE_COLORS), key="shown_lines", help="Click to hide or show each line.")
+    visible = {col for name in shown for col in LINE_COLORS[name]}
 
 
 # ---------- data for the data widgets ----------
@@ -389,9 +395,13 @@ def charm_chart(c, key):
         x2="exposure:Q",
         color=alt.Color("sign:N", scale=alt.Scale(domain=["Positive", "Negative"], range=[GREEN, RED]), legend=None),
         tooltip=[alt.Tooltip("strike:Q"), alt.Tooltip("label:N", title="Charm exposure")])
-    price = alt.Chart(pd.DataFrame({"y": [c["S"]]})).mark_rule(strokeDash=[4, 3], color="#6b7280").encode(y="y:Q")
-    keys = alt.Chart(c["key_lines"]).mark_rule(strokeWidth=2).encode(y="y:Q", color=alt.Color("color:N", scale=None))
-    st.altair_chart((bars_ + price + keys).properties(height=380 if compact else 520), width="stretch")
+    chart = bars_
+    if "#6b7280" in visible:
+        chart += alt.Chart(pd.DataFrame({"y": [c["S"]]})).mark_rule(strokeDash=[4, 3], color="#6b7280").encode(y="y:Q")
+    keys = c["key_lines"][c["key_lines"]["color"].isin(visible)]
+    if not keys.empty:
+        chart += alt.Chart(keys).mark_rule(strokeWidth=2).encode(y="y:Q", color=alt.Color("color:N", scale=None))
+    st.altair_chart(chart.properties(height=380 if compact else 520), width="stretch")
 
 
 def w_charm(c, width):
@@ -502,6 +512,7 @@ def price_panel(c, width):
     chart += hb.mark_circle(clip=True, size=60, color="white").encode(x=X, y=Y).transform_filter(hover)
     chart += hb.mark_text(clip=True, align="left", dx=8, dy=-10, fontWeight="bold", fontSize=13, color="white").encode(
         x=X, y=Y, text=alt.Text("close:Q", format=",.2f")).transform_filter(hover)
+    levels = [lv for lv in levels if lv[2] in visible]
     if levels:
         lv = pd.DataFrame(levels, columns=["y", "label", "color"])
         chart += alt.Chart(lv).mark_rule(clip=True, strokeDash=[6, 4]).encode(y="y:Q", color=alt.Color("color:N", scale=None))
