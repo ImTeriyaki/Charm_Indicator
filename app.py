@@ -40,7 +40,7 @@ st.html("""<style>
 </style>""")
 # React Bits effects ported to plain JavaScript, run in the page (not in a frame): the orange dot background and
 # the orange edge glow on the widget boxes
-for js in ("dotfield.js", "borderglow.js", "magicbento.js"):
+for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js"):
     with open(os.path.join(HERE, js), encoding="utf-8") as f:
         st.html(f"<script>{f.read()}</script>", unsafe_allow_javascript=True)
 # phones get the compact layout by default (one charm chart at a time, shorter charts); a sidebar switch overrides it
@@ -101,6 +101,11 @@ def load_watchlist():
 
 def view(t):
     st.session_state.view = t
+    # the open stock also goes in the address (?s=NVDA): a reload, such as the theme switch's, lands on the same page
+    if t:
+        st.query_params["s"] = t
+    else:
+        st.query_params.clear()
 
 
 def toggle_favorite(t):
@@ -196,7 +201,7 @@ def pack(items):
 TITLE_HTML = """<style>
 .gradient-text { position: relative; display: inline-flex; align-items: center; justify-content: center; max-width: 100%;
   isolation: isolate; --gt-glow: 0.55;
-  --gt-gradient: linear-gradient(90deg, #ff5f00, #ffb347, #fff1dc, #ffb347, #ff5f00); }
+  --gt-gradient: linear-gradient(90deg, GRADIENT); }
 .gradient-text__inner { position: relative; display: inline-block; }
 .gradient-text__content, .gradient-text__glow {
   background-image: var(--gt-gradient); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text;
@@ -225,22 +230,29 @@ with open(os.path.join(HERE, "cardnav.js"), encoding="utf-8") as f:
 # market timer under it: time left until the market opens or closes (React Bits' Counter digits)
 with open(os.path.join(HERE, "markettimer.js"), encoding="utf-8") as f:
     st.html(f'<div class="market-timer-mount"></div><script>{f.read()}</script>', unsafe_allow_javascript=True)
+LIGHT = st.context.theme.type == "light"  # Streamlit's light theme (the menu bar's sun/moon switch picks it)
+if "view" not in st.session_state and st.query_params.get("s"):
+    st.session_state.view = st.query_params["s"].upper()[:12]
 ticker = st.session_state.get("view")  # None until a stock is picked: the page opens on the home screen
 if ticker is None:
-    st.html(TITLE_HTML)
+    # cream highlight on dark; on a light page cream vanishes, so deep to bright orange instead
+    st.html(TITLE_HTML.replace("GRADIENT", "#c2410c, #f97316, #fdba74, #f97316, #c2410c" if LIGHT
+                               else "#ff5f00, #ffb347, #fff1dc, #ffb347, #ff5f00"))
 # search bar: an orange-ringed circle with a magnifier that widens into a box on hover or click; cardnav.js places it
 # in the menu bar's right corner (the search itself is a component in its own frame, styled through style_overrides)
+SC = (dict(closed="#fff7ed", open="#ffffff", text="#c2410c", opt="#1c1917", hl="#fed7aa") if LIGHT
+      else dict(closed="#19161c", open="#2a2420", text="#fdba74", opt="#f4f4f5", hl="#7c2d12"))  # search colors
 st.html(f"""<style>
 .st-key-search {{
   position: absolute; top: 0; right: 0; z-index: 1001; margin: 0; width: 46px; max-width: 100%; min-height: 46px; padding: 0 4px; gap: 0;
-  border: 3px solid #f97316; border-radius: 50px; box-sizing: border-box; overflow: hidden; background: #19161c;
+  border: 3px solid #f97316; border-radius: 50px; box-sizing: border-box; overflow: hidden; background: {SC['closed']};
   transition: width .5s, border-radius .5s, background-color .5s;
 }}
 .st-key-search iframe {{ display: block; }}
-.st-key-search:hover, .st-key-search:focus-within {{ width: 350px; border-radius: 10px; background: #2a2420; }}
+.st-key-search:hover, .st-key-search:focus-within {{ width: 350px; border-radius: 10px; background: {SC['open']}; }}
 .st-key-search::after {{
   content: ""; position: absolute; inset: 0; pointer-events: none; transition: opacity .2s;
-  background: #19161c url("data:image/svg+xml,{SEARCH_ICON}") center / 20px no-repeat;
+  background: {SC['closed']} url("data:image/svg+xml,{SEARCH_ICON}") center / 20px no-repeat;
 }}
 .st-key-search:hover::after, .st-key-search:focus-within::after {{ opacity: 0; }}
 </style>""")
@@ -250,11 +262,11 @@ with st.container(key="search"):
                  style_overrides={"dropdown": {"width": 0, "height": 0},
                                   "searchbox": {"control": {"backgroundColor": "transparent", "border": "none",
                                                             "boxShadow": "none", "minHeight": "40px"},
-                                                "placeholder": {"color": "#fdba74", "whiteSpace": "nowrap", "overflow": "hidden",
+                                                "placeholder": {"color": SC["text"], "whiteSpace": "nowrap", "overflow": "hidden",
                                                                 "textOverflow": "ellipsis"},
-                                                "input": {"color": "#fdba74"},
-                                                "option": {"color": "#f4f4f5", "backgroundColor": "#2a2420",
-                                                           "highlightColor": "#7c2d12"}}})
+                                                "input": {"color": SC["text"]},
+                                                "option": {"color": SC["opt"], "backgroundColor": SC["open"],
+                                                           "highlightColor": SC["hl"]}}})
 watch = load_watchlist()
 compact = st.session_state.get("compact", IS_PHONE)
 

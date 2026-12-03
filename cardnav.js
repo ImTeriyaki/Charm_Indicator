@@ -117,11 +117,13 @@
   color: var(--cn-text); text-decoration: none; outline: none; font-weight: 700; font-size: 16px;
   letter-spacing: -0.01em; white-space: nowrap; }
 .card-nav__logo-dot { color: var(--cn-cta); }
-.card-nav__search-slot { justify-self: end; width: 46px; height: 46px; }
+.card-nav__right { display: flex; align-items: center; gap: 10px; justify-self: end; }
+.card-nav__search-slot { width: 46px; height: 46px; }
 .card-nav[data-narrow] .card-nav__bar { grid-template-columns: auto 1fr auto; }
 .card-nav[data-narrow] .card-nav__logo { grid-column: 1; grid-row: 1; justify-self: start; padding-left: 14px; }
 .card-nav[data-narrow] .card-nav__menu { grid-column: 3; grid-row: 1; justify-self: end; }
-.card-nav[data-narrow] .card-nav__search-slot { grid-column: 2; grid-row: 1; margin-right: 6px; }
+.card-nav[data-narrow] .card-nav__logo-rest { display: none; } /* phones: room for the switch and search */
+.card-nav[data-narrow] .card-nav__right { grid-column: 2; grid-row: 1; gap: 6px; margin-right: 6px; }
 .card-nav__content { position: absolute; top: var(--cn-bar); right: 0; left: 0; display: flex; flex-direction: column;
   gap: var(--cn-gap); padding: 0 var(--cn-inset) var(--cn-inset); box-sizing: border-box; perspective: 900px;
   visibility: hidden; }
@@ -212,7 +214,8 @@
   const logo = el('a', 'card-nav__logo');
   logo.href = '#';
   logo.setAttribute('aria-label', LOGO);
-  logo.append(el('span', '', 'Teriyaki'), el('span', 'card-nav__logo-dot', '·'), el('span', '', 'Stock Dashboard'));
+  logo.append(el('span', '', 'Teriyaki'), el('span', 'card-nav__logo-dot card-nav__logo-rest', '·'),
+    el('span', 'card-nav__logo-rest', 'Stock Dashboard'));
   // the logo goes back to the home screen (by clicking the page's own Home button); on the home screen, to the top
   logo.addEventListener('click', e => {
     e.preventDefault();
@@ -223,9 +226,13 @@
     document.querySelector('[data-testid="stMain"]')?.scrollTo?.({ top: 0, behavior: 'smooth' });
   });
 
-  // right side of the bar: an empty slot the page's search circle is placed over (see placeSearch below)
+  // right side of the bar: the theme switch (themeswitch.js) and an empty slot the page's search circle is placed
+  // over (see placeSearch below)
   const slot = el('span', 'card-nav__search-slot');
-  bar.append(menu, logo, slot);
+  const right = el('div', 'card-nav__right');
+  if (window.__themeSwitch) right.append(window.__themeSwitch());
+  right.append(slot);
+  bar.append(menu, logo, right);
 
   const content = el('div', 'card-nav__content');
   content.id = 'card-nav-content';
@@ -369,7 +376,7 @@
     }
   });
 
-  // narrow screens: logo left, search circle next to the menu on the right
+  // narrow screens: logo left, theme switch and search circle next to the menu on the right
   new ResizeObserver(() => {
     root.toggleAttribute('data-narrow', root.offsetWidth < NARROW);
     state.height = content.offsetHeight;
