@@ -91,7 +91,9 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   the widget says so when it happens.
 - The **Price chart with levels** (TradingView Lightweight Charts) opens on today's Alpaca 5-minute bars as candles (or a
   blue area under **Line**) and continues them with live trades (one point per 15 seconds), streaming new bars
-  in every 2 seconds. Drag left to go back in time: older days load as you near the edge (up to about a year), and **Go to realtime** jumps back to the newest bar. Switch between **Line** and **Candles** (5-minute) at its top; hover to see the price in the top-left
+  in every 2 seconds. Drag left to go back in time: older days load as you near the edge (up to about a year), and **Go to realtime** jumps back to the newest bar. Pick a range at its top: **1D** (5-minute bars), **1W** (30-minute), **3M**, **YTD** and **1Y** (daily) or **5Y**
+  (weekly); on the longer ranges live trades move the newest bar. Alpaca's free IEX history reaches back to about
+  2020, so dragging 5Y further back finds little. Switch between **Line** and **Candles** next to the ranges; hover to see the price in the top-left
   corner and the time on the bottom axis. Scroll (or pinch) to zoom and drag to move around; each level line is
   labeled on the right with its price. The **Live price** chart works the same way.
 - Click **Customize layout** at the top of the sidebar to show or hide widgets, move them up or down, and set
