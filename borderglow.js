@@ -6,7 +6,7 @@
   if (window.__borderGlow) return; // runs once per page, however often Streamlit reruns
   window.__borderGlow = true;
 
-  const CARD = '[class*="st-key-widget_"]'; // the dashboard's bordered widget boxes (keyed in app.py)
+  const CARD = '[class*="st-key-widget_"]:not([class*="st-key-widget_home_"])'; // the dashboard's widget boxes (home cards get magicbento.js)
   const ORANGE = [
     'radial-gradient(at 80% 55%, hsla(28, 100%, 62%, 1) 0px, transparent 50%)',
     'radial-gradient(at 69% 34%, hsla(14, 100%, 60%, 1) 0px, transparent 50%)',

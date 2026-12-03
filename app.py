@@ -39,7 +39,7 @@ st.html("""<style>
 </style>""")
 # React Bits effects ported to plain JavaScript, run in the page (not in a frame): the orange dot background and
 # the orange edge glow on the widget boxes
-for js in ("dotfield.js", "borderglow.js"):
+for js in ("dotfield.js", "borderglow.js", "magicbento.js"):
     with open(os.path.join(HERE, js), encoding="utf-8") as f:
         st.html(f"<script>{f.read()}</script>", unsafe_allow_javascript=True)
 # phones get the compact layout by default (one charm chart at a time, shorter charts); a sidebar switch overrides it
@@ -230,7 +230,7 @@ def home():
     for start in range(0, len(watch), per_row):
         for col, t in zip(st.columns(per_row), watch[start:start + per_row]):
             q = snap.get(t, {})
-            with col.container(border=True, key=f"widget_home_{t}"):  # widget_ key: dot panel + edge glow
+            with col.container(border=True, key=f"widget_home_{t}"):  # widget_ key: dot panel; magicbento.js styles these
                 pic, name = st.columns([1, 3], vertical_alignment="center")
                 url = logo(t)
                 if url:
