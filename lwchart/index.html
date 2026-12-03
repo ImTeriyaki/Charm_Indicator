@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- Price chart in TradingView's Lightweight Charts (https://www.tradingview.com/lightweight-charts/, Apache-2.0):
+     an area (or candles) with no grid, no horizontal crosshair line and a legend with the price under the cursor.
+     A Streamlit component: app.py's lw_chart() sends the data; new data updates the chart in place, so zoom and
+     scroll survive the 5-second refresh. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Source Sans Pro", sans-serif; }
+  #c { position: relative; width: 100%; }
+  #legend { position: absolute; left: 12px; top: 12px; z-index: 3; font-size: 14px; line-height: 18px;
+            font-weight: 300; pointer-events: none; }
+</style>
+<script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+<div id="c"><div id="legend"></div></div>
+<script>
+const L = LightweightCharts;
+const box = document.getElementById('c'), legend = document.getElementById('legend');
+const send = (type, extra) => parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, extra), '*');
+let chart, series, kind, fitKey, priceLines = [], name = '', lastPrice = '';
+
+const showPrice = price => { legend.innerHTML = ''; legend.append(name + ' '); const b = document.createElement('strong');
+  b.textContent = price; legend.append(b); };
+
+function render(a) {
+  box.style.height = `${a.height}px`;
+  const ink = a.dark ? '#e5e7eb' : 'black';
+  if (!chart) {
+    chart = L.createChart(box, { autoSize: true });
+    // the legend shows the price at the cursor (the last price when the cursor is off the chart)
+    chart.subscribeCrosshairMove(p => {
+      const d = p.time && series ? p.seriesData.get(series) : null;
+      showPrice(d ? (d.value !== undefined ? d.value : d.close).toFixed(2) : lastPrice);
+    });
+  }
+  chart.applyOptions({
+    layout: { textColor: ink, background: { type: 'solid', color: a.dark ? 'rgba(0,0,0,0)' : 'white' } },
+    rightPriceScale: { scaleMargins: { top: 0.3, bottom: 0.25 } }, // room for the legend
+    crosshair: { horzLine: { visible: false, labelVisible: false } },
+    grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+    timeScale: { timeVisible: true, secondsVisible: !!a.seconds },
+  });
+  if (kind !== a.kind) { // area <-> candles: swap the series
+    if (series) chart.removeSeries(series);
+    series = a.kind === 'candles'
+      ? chart.addSeries(L.CandlestickSeries, { upColor: '#16a34a', downColor: '#dc2626', borderVisible: false,
+                                               wickUpColor: '#16a34a', wickDownColor: '#dc2626' })
+      : chart.addSeries(L.AreaSeries, { topColor: '#2962FF', bottomColor: 'rgba(41, 98, 255, 0.28)',
+                                        lineColor: '#2962FF', lineWidth: 2, crosshairMarkerVisible: false });
+    kind = a.kind;
+    priceLines = [];
+  }
+  series.setData(a.data);
+  priceLines.forEach(l => series.removePriceLine(l));
+  priceLines = (a.lines || []).map(l => series.createPriceLine({
+    price: l.price, color: l.color, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: true, title: l.title }));
+  if (fitKey !== a.fit_key) { chart.timeScale().fitContent(); fitKey = a.fit_key; } // new stock or style: show it all
+  name = a.name;
+  const last = a.data[a.data.length - 1];
+  lastPrice = last ? (last.value !== undefined ? last.value : last.close).toFixed(2) : '';
+  legend.style.color = ink;
+  showPrice(lastPrice);
+  send('streamlit:setFrameHeight', { height: a.height });
+}
+
+window.addEventListener('message', e => {
+  if (e.data && e.data.type === 'streamlit:render') render(e.data.args);
+});
+send('streamlit:componentReady', { apiVersion: 1 });
+</script>
+</body>
+</html>

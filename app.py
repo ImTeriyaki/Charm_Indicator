@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import altair as alt
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from streamlit_searchbox import st_searchbox
 
 import charm
@@ -620,7 +621,8 @@ def charm_chart(c, key):
     keys = c["key_lines"][c["key_lines"]["color"].isin(visible)]
     if not keys.empty:
         chart += alt.Chart(keys).mark_rule(strokeWidth=2).encode(y="y:Q", color=alt.Color("color:N", scale=None))
-    st.altair_chart(chart.properties(height=380 if compact else 520), width="stretch")
+    # no grid lines, like the price charts (Lightweight Charts can't plot by strike, so this one stays Altair)
+    st.altair_chart(chart.properties(height=380 if compact else 520).configure_axis(grid=False), width="stretch")
 
 
 def w_charm(c, width):
@@ -645,6 +647,23 @@ def w_price(c, width):
     price_panel(c, width)
 
 
+_lwchart = components.declare_component("lwchart", path=os.path.join(HERE, "lwchart"))
+
+
+def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fit_key=""):
+    """TradingView Lightweight Charts (lwchart/index.html): a blue area or candles, no grid, price legend on hover.
+    df has time (New York wall time) and close, plus open/high/low for candles; lines are (price, label, color)."""
+    # the chart reads times as UTC, so New York wall time passed as if it were UTC shows unchanged
+    secs = (pd.to_datetime(df["time"]) - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)
+    df = df.assign(time=secs).sort_values("time").drop_duplicates("time", keep="last")  # times must be unique
+    cols = ["time", "open", "high", "low", "close"] if kind == "candles" else ["time", "close"]
+    recs = df[cols].rename(columns={} if kind == "candles" else {"close": "value"}).to_dict("records")
+    _lwchart(data=recs, kind=kind, name=name, height=height, dark=not LIGHT, seconds=seconds, fit_key=fit_key,
+             # the axis tag already shows each line's price, so its label drops the number ("OR high 739.27" -> "OR high")
+             lines=[{"price": float(y), "title": re.sub(r"\s[-+$\d,.]+$", "", t), "color": col} for y, t, col in lines],
+             key=key, default=None)
+
+
 @st.fragment(run_every=5)  # redraws only this chart every 5 seconds so live trades show up
 def price_panel(c, width):
     try:
@@ -660,9 +679,8 @@ def price_panel(c, width):
         px = px[px["time"].dt.date == day]
     style = st.segmented_control("Chart style", ["Line", "Candles"], default="Line", key="px_style",
                                  label_visibility="collapsed") or "Line"
-    YAHOO, LIVE = "Yahoo 5-min (delayed)", "Finnhub live"
-    lines = [px[["time", "close"]].assign(source=YAHOO)]
-    candles = [px.assign(source=YAHOO)]
+    lines = [px[["time", "close"]]]
+    candles = [px]
 
     # live part: Finnhub trades after the last Yahoo bar, one point per 15 seconds (or 5-minute candles)
     token = os.environ.get("FINNHUB_API_KEY")
@@ -679,12 +697,12 @@ def price_panel(c, width):
             if not live.empty:
                 if not px.empty:  # start the live line at the last Yahoo bar so the two connect
                     live = pd.concat([px[["time", "close"]].tail(1), live])
-                lines.append(live.assign(source=LIVE))
+                lines.append(live)
             # candles: Yahoo times are bar starts, so live candles begin where the last Yahoo bar ends
             if not px.empty:
                 ticks = ticks[ticks["time"] >= px["time"].max() + pd.Timedelta(minutes=5)]
             ohlc = ticks.set_index("time")["close"].resample("5min").ohlc().dropna().reset_index()
-            candles.append(ohlc.assign(source=LIVE))
+            candles.append(ohlc)
     data_ = pd.concat(lines)
     if data_.empty:
         return st.caption("No price data yet today.")
@@ -695,53 +713,16 @@ def price_panel(c, width):
         levels += [(orb["high"].max(), f"OR high {orb['high'].max():.2f}", "#2563eb"),
                    (orb["low"].min(), f"OR low {orb['low'].min():.2f}", "#2563eb")]
     levels += sr_lines(day_levels(ticker))
-    X = alt.X("t:T", title=None, axis=alt.Axis(format="%H:%M"))
-    Y = alt.Y("close:Q", title="Price", scale=alt.Scale(zero=False))
-    hover = alt.selection_point(nearest=True, on="pointerover", fields=["t"], empty=False, clear="pointerout")
+    visible = visible_colors()
+    levels = [lv for lv in levels if lv[2] in visible]
+    height = 280 if compact else 380
     if style == "Candles":
         cd = pd.concat(candles).dropna(subset=["open", "close"])
         if cd.empty:
             return st.caption("No candles yet today.")
-        # each bar covers its 5 minutes with a small gap; the wick and the hover point sit in the middle
-        cd = cd.assign(t=cd["time"] + pd.Timedelta(seconds=150), x0=cd["time"] + pd.Timedelta(seconds=30),
-                       x1=cd["time"] + pd.Timedelta(seconds=270),
-                       dir=(cd["close"] >= cd["open"]).map({True: "up", False: "down"}))
-        updown = alt.Color("dir:N", legend=None, scale=alt.Scale(domain=["up", "down"], range=[GREEN, RED]))
-        tips = [alt.Tooltip("time:T", title="5-min bar", format="%H:%M"), alt.Tooltip("open:Q", format=",.2f"),
-                alt.Tooltip("high:Q", format=",.2f"), alt.Tooltip("low:Q", format=",.2f"),
-                alt.Tooltip("close:Q", format=",.2f"), alt.Tooltip("source:N", title="Source")]
-        base = alt.Chart(cd)
-        chart = (base.mark_rule(clip=True).encode(x=X, y=alt.Y("low:Q", title="Price", scale=alt.Scale(zero=False)),
-                                          y2="high:Q", color=updown)
-                 + base.mark_bar(clip=True).encode(x="x0:T", x2="x1:T", y="open:Q", y2="close:Q", color=updown))
-        hov = cd
+        lw_chart(cd, "px_chart", ticker, "candles", levels, height, fit_key=f"{ticker} candles")
     else:
-        hov = data_.assign(t=data_["time"])
-        chart = alt.Chart(hov).mark_line(clip=True, strokeWidth=2).encode(
-            x=X, y=Y, color=alt.Color("source:N", title=None, legend=alt.Legend(orient="top"),
-                                      scale=alt.Scale(domain=[YAHOO, LIVE], range=["#f59e0b", "#a3e635"])))
-        tips = [alt.Tooltip("time:T", title="Time", format="%H:%M:%S"),
-                alt.Tooltip("close:Q", title="Price", format=",.2f"), alt.Tooltip("source:N", title="Source")]
-    # crosshair: snaps to the nearest bar or point under the pointer and prints its price
-    hb = alt.Chart(hov)
-    # zoom: scroll wheel or pinch zooms, drag pans, double-click resets (shared by every layer's scales)
-    zoom = alt.selection_interval(bind="scales")
-    chart += hb.mark_point(clip=True, opacity=0, size=200).encode(x=X, y=Y, tooltip=tips).add_params(hover, zoom)
-    chart += hb.mark_rule(clip=True, color="#9ca3af", strokeDash=[2, 2]).encode(x=X).transform_filter(hover)
-    chart += hb.mark_circle(clip=True, size=60, color="white").encode(x=X, y=Y).transform_filter(hover)
-    chart += hb.mark_text(clip=True, align="left", dx=8, dy=-10, fontWeight="bold", fontSize=13, color="white").encode(
-        x=X, y=Y, text=alt.Text("close:Q", format=",.2f")).transform_filter(hover)
-    visible = visible_colors()
-    levels = [lv for lv in levels if lv[2] in visible]
-    if levels:
-        lv = pd.DataFrame(levels, columns=["y", "label", "color"])
-        chart += alt.Chart(lv).mark_rule(clip=True, strokeDash=[6, 4], strokeWidth=1.8).encode(
-            y="y:Q", color=alt.Color("color:N", scale=None))
-        chart += alt.Chart(lv).mark_text(clip=True, align="left", dx=4, dy=-6).encode(
-            y="y:Q", x=alt.value(4), text="label:N", color=alt.Color("color:N", scale=None))
-    # the line colors by source while the level lines use fixed colors: keep the two color scales apart
-    st.altair_chart(chart.resolve_scale(color="independent").properties(height=280 if compact else 380),
-                    width="stretch")
+        lw_chart(data_, "px_chart", ticker, "area", levels, height, fit_key=f"{ticker} line")
 
 
 def w_table(c, width):
@@ -824,11 +805,8 @@ def live_panel(token, width):
     metric_grid([("Last trade", f"${last:,.2f}", f"{df['time'].iloc[-1]:%H:%M:%S} NY"),
                  (f"Change, last {minutes} min", f"{(last / first - 1) * 100:+.2f}%", f"{last - first:+,.2f}"),
                  ("Trades", f"{len(df):,}", f"{df['volume'].sum():,.0f} shares")], width, "live")
-    line = alt.Chart(per_sec).mark_line(color=GREEN if last >= first else RED, strokeWidth=2).encode(
-        x=alt.X("time:T", title=None, axis=alt.Axis(format="%H:%M:%S")),
-        y=alt.Y("price:Q", title=None, scale=alt.Scale(zero=False)),
-        tooltip=[alt.Tooltip("time:T", format="%H:%M:%S"), alt.Tooltip("price:Q", format=",.2f")])
-    st.altair_chart(line.properties(height=220 if compact else 280), width="stretch")
+    lw_chart(per_sec.rename(columns={"price": "close"}), "live_chart", f"{symbol} live", height=220 if compact else 280,
+             seconds=True, fit_key=f"{symbol} {minutes}")
 
 
 RENDER = {"summary": w_summary, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,

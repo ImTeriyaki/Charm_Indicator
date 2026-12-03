@@ -13,6 +13,7 @@ Files:
 - `magicbento.js`: the home cards' spotlight, edge glow, tilt and spring-in (React Bits' MagicBento)
 - `markettimer.js`: the market timer under the menu bar (React Bits' Counter digits; holiday list at the top)
 - `themeswitch.js`: the sun/moon light-dark switch in the menu bar
+- `lwchart/index.html`: the price and live charts (TradingView Lightweight Charts 5.3, loaded from unpkg)
 - `cardnav.js`: the menu bar at the top that jumps to each widget (React Bits' CardNav; menu items at the top); it also places the search circle in its right corner
 
 ## Data sources
@@ -75,10 +76,11 @@ Open interest is updated once a day, whichever source you use. The price chart u
   second, over the last 5, 15 or 60 minutes. It starts empty and fills from when you open it. Stocks only trade
   9:30 a.m. to 4 p.m. New York; outside those hours you can watch a 24/7 symbol such as `BINANCE:BTCUSDT`.
   Finnhub's free plan allows one live connection per key, so your PC and Streamlit Cloud copies may clash.
-- The **Price chart with levels** shows today's Yahoo 5-minute bars (orange, delayed) and, with a Finnhub key,
-  continues them with live trades (green, one point per 15 seconds), redrawing every 5 seconds. Switch between
-  **Line** and **Candles** (5-minute) at its top; hover anywhere on it to see the price at that time. Scroll (or pinch) to zoom, drag to
-  move around, double-click to reset.
+- The **Price chart with levels** (TradingView Lightweight Charts) shows today's Yahoo 5-minute bars (delayed) as a
+  blue area and, with a Finnhub key, continues them with live trades (one point per 15 seconds), updating every 5
+  seconds. Switch between **Line** and **Candles** (5-minute) at its top; hover to see the price in the top-left
+  corner and the time on the bottom axis. Scroll (or pinch) to zoom and drag to move around; each level line is
+  labeled on the right with its price. The **Live price** chart works the same way.
 - Click **Customize layout** at the top of the sidebar to show or hide widgets, move them up or down, and set
   each one's width (Small = 1/3 of a row, Medium = 1/2, Large = 2/3, Full = whole row). Widgets fill rows left
   to right.
