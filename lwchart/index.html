@@ -26,7 +26,7 @@ const L = LightweightCharts;
 const box = document.getElementById('c'), legend = document.getElementById('legend');
 const send = (type, extra) => parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, extra), '*');
 const liveBtn = document.getElementById('live');
-let chart, series, kind, fitKey, priceLines = [], name = '', lastPrice = '', history = false, shown = [], asked = null;
+let chart, series, kind, fitKey, priceLines = [], name = '', lastPrice = '', history = false, shown = [], asked = null, busy = false;
 
 const showPrice = price => { legend.innerHTML = ''; legend.append(name + ' '); const b = document.createElement('strong');
   b.textContent = price; legend.append(b); };
@@ -46,13 +46,15 @@ function render(a) {
       if (!r) return;
       liveBtn.style.display = chart.timeScale().scrollPosition() < -2 ? 'block' : 'none'; // newest bar off screen
       // near the left edge: ask app.py for older bars, once per first bar
-      if (history && r.from < 10 && shown.length && asked !== shown[0].time) {
+      // (not while redrawing: swapping in another range's bars moves the view by itself)
+      if (history && !busy && r.from < 10 && shown.length && asked !== shown[0].time) {
         asked = shown[0].time;
         send('streamlit:setComponentValue', { value: { older: asked }, dataType: 'json' });
       }
     });
   }
   history = !!a.history;
+  busy = true;
   chart.applyOptions({
     layout: { textColor: ink, background: { type: 'solid', color: a.dark ? 'rgba(0,0,0,0)' : 'white' } },
     rightPriceScale: { scaleMargins: { top: 0.3, bottom: 0.25 } }, // room for the legend
@@ -90,6 +92,7 @@ function render(a) {
   lastPrice = last ? (last.value !== undefined ? last.value : last.close).toFixed(2) : '';
   legend.style.color = ink;
   showPrice(lastPrice);
+  setTimeout(() => { busy = false; }, 300); // the chart reports view changes a moment later
   send('streamlit:setFrameHeight', { height: a.height });
 }
 
