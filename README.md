@@ -11,6 +11,7 @@ Files:
 - `dotfield.js`: the orange dot background (React Bits' DotField, ported to plain JavaScript; colors at the top)
 - `borderglow.js`: the orange edge glow that follows the cursor on each widget box (React Bits' BorderGlow)
 - `magicbento.js`: the home cards' spotlight, edge glow, tilt and spring-in (React Bits' MagicBento)
+- `markettimer.js`: the market timer under the menu bar (React Bits' Counter digits; holiday list at the top)
 - `cardnav.js`: the menu bar at the top that jumps to each widget (React Bits' CardNav; menu items at the top)
 
 ## Data sources
@@ -55,6 +56,10 @@ Open interest is updated once a day, whichever source you use. The price chart u
 
 ## Using it
 
+- The **market timer** under the menu bar counts down to the next open or close of the US stock market (NYSE,
+  9:30 a.m. to 4:00 p.m. New York time), with weekends, holidays and 1:00 p.m. early closes for 2026 and 2027. The
+  dot is green when open, amber in pre-market (4:00 to 9:30 a.m.) and gray when closed. Add 2028's dates to the lists
+  at the top of `markettimer.js` when NYSE publishes them.
 - The page opens on a **home screen**: one small card per favorite with its logo, name, price, today's change
   and a small chart of today's price (green if up on the day, red if down; dotted line = yesterday's close; Yahoo, delayed). Click a card (or its **Open dashboard** button) to view that stock; **← Home** next to the title, or the
   Charm·Dashboard logo in the menu bar, goes back. Logos come from Finnhub (needs the key); funds get a lettered badge.
