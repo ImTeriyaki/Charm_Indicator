@@ -103,7 +103,7 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
 - In the left sidebar, pick the data source and an expiration: **Today (0DTE)**, **Next expiration**, or
   **Pick a date** (a calendar; a day with no options switches to the next expiration).
 - **Line toggles** (top of the price chart): click Anchor, Magnet, Flip, Charm strikes, Opening range, Price,
-  Call/Put walls, Yesterday H/L/C or Pre-market H/L to hide or show that line on the price and charm charts.
+  Call/Put walls, Yesterday H/L/C or Pre-market H/L to show or hide that line on the price and charm charts. They all start off.
 - **Support and resistance** widget: the Call Wall (most call gamma at or above price) and Put Wall (most put gamma
   at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low from
   Alpaca. Above price = resistance, below = support.

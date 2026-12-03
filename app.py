@@ -616,8 +616,8 @@ LINE_COLORS = {"Anchor": [GOLD], "Magnet": [PINK], "Flip": [CYAN], "Charm strike
 
 
 def visible_colors():
-    """Colors of the lines switched on in the price chart's toggles (all of them until it is drawn)."""
-    shown = st.session_state.get("shown_lines", list(LINE_COLORS))
+    """Colors of the lines switched on in the price chart's toggles (none until you click one)."""
+    shown = st.session_state.get("shown_lines", [])
     return {col for name in shown for col in LINE_COLORS[name]}
 
 
@@ -695,7 +695,7 @@ def w_charm(c, width):
 
 def w_price(c, width):
     # outside the 5-second fragment so a click also redraws the charm charts
-    st.pills("Lines", list(LINE_COLORS), selection_mode="multi", default=list(LINE_COLORS), key="shown_lines",
+    st.pills("Lines", list(LINE_COLORS), selection_mode="multi", default=[], key="shown_lines",
              label_visibility="collapsed", help="Click to hide or show each line on the price and charm charts.")
     price_panel(c, width)
 
