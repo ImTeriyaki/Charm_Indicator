@@ -61,8 +61,17 @@ def expirations(provider, ticker):
 
 
 @st.cache_data(ttl=50, show_spinner=False)
-def chain(provider, ticker, expiry):
+def _chain_slow(provider, ticker, expiry):
     return data.PROVIDERS[provider][1](ticker, expiry)
+
+
+@st.cache_data(ttl=4, show_spinner=False)  # Alpaca allows 200 requests a minute: fresh every few seconds
+def _chain_fast(provider, ticker, expiry):
+    return data.PROVIDERS[provider][1](ticker, expiry)
+
+
+def chain(provider, ticker, expiry):
+    return (_chain_fast if provider.startswith("Alpaca") else _chain_slow)(provider, ticker, expiry)
 
 
 @st.cache_data(ttl=50, show_spinner=False)
@@ -78,7 +87,7 @@ def day_levels(ticker):
         return {}
 
 
-@st.cache_data(ttl=50, show_spinner=False)
+@st.cache_data(ttl=4, show_spinner=False)  # one Alpaca request for all favorites
 def quotes(symbols):
     return data.quotes(symbols)
 
@@ -280,7 +289,7 @@ watch = load_watchlist()
 compact = st.session_state.get("compact", IS_PHONE)
 
 
-@st.cache_data(ttl=50, show_spinner=False)
+@st.cache_data(ttl=4, show_spinner=False)  # one Alpaca request for all favorites
 def snapshots(symbols):
     return data.snapshots(symbols)
 
@@ -324,6 +333,7 @@ def spark(t, prev_close):
             f'src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}"></div>')
 
 
+@st.fragment(run_every=5)  # prices refresh every 5 seconds (one Alpaca request for all the cards)
 def home():
     """Start screen (under the title and search bar): one small card per favorite (logo, name, price, change)."""
     # a chart's hover tooltip can outlive the chart when you come back here; hide it
@@ -431,7 +441,14 @@ with st.sidebar:
     else:
         expiry = next((e for e in exps if e > today), None)
     band = st.slider("Show strikes within ± % of price", 1, 20, 5)
-    every = st.select_slider("Auto-refresh every (minutes)", [1, 2, 3, 4, 5], value=5)
+    REFRESH = {"5 s": 5, "15 s": 15, "30 s": 30, "1 min": 60, "2 min": 120, "5 min": 300}
+    fast = provider.startswith("Alpaca")
+    every = REFRESH[st.select_slider("Auto-refresh every", list(REFRESH), value="5 s" if fast else "5 min",
+                                     help="How often the charm, Anchor, levels and favorites update. The price "
+                                          "chart and live price update every 2 seconds on their own.")]
+    if not fast and every < 60:  # Yahoo blocks fast polling (HTTP 429); Tradytics allows 50 calls a day
+        every = 60
+        st.caption("Yahoo and Tradytics refresh at most once a minute; Alpaca can do every 5 seconds.")
     rate = st.number_input("Risk-free rate", value=0.04, step=0.005, format="%.3f")
 
 
@@ -949,7 +966,7 @@ RENDER = {"summary": w_summary, "favorites": w_favorites, "live": w_live, "price
           "sr": w_sr, "charm": w_charm, "table": w_table, "guide": w_guide}
 
 
-@st.fragment(run_every=dt.timedelta(minutes=every))
+@st.fragment(run_every=dt.timedelta(seconds=every))
 def board():
     if st.session_state.pop("full_rerun", False):
         st.rerun()
