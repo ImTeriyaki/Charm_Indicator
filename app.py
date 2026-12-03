@@ -16,7 +16,7 @@ import live
 
 NY = ZoneInfo("America/New_York")
 GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b6d4"
-WALL, PREV, PRE = "#a855f7", "#e5e7eb", "#fdba74"  # Call/Put Wall, yesterday's levels, pre-market levels
+WALL, PREV, PRE = "#a855f7", "#0ea5e9", "#f97316"  # Call/Put Wall, yesterday's levels, pre-market levels
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 st.set_page_config(page_title="Charm Exposure", layout="wide")
@@ -447,7 +447,7 @@ def w_sr(c, width):
     metric_grid(items, width, "sr")
     st.caption("Levels where price often reacts, not where it must. Walls come from option open interest (need option "
                "data); yesterday's and pre-market levels come from Yahoo 5-minute bars. Above price = resistance, "
-               "below = support. Purple = walls, white = yesterday, orange = pre-market on the price chart.")
+               "below = support. Purple = walls, sky blue = yesterday, orange = pre-market on the price chart.")
 
 
 def charm_chart(c, key):
@@ -586,14 +586,15 @@ def price_panel(c, width):
     levels = [lv for lv in levels if lv[2] in visible]
     if levels:
         lv = pd.DataFrame(levels, columns=["y", "label", "color"])
-        chart += alt.Chart(lv).mark_rule(clip=True, strokeDash=[6, 4]).encode(y="y:Q", color=alt.Color("color:N", scale=None))
+        chart += alt.Chart(lv).mark_rule(clip=True, strokeDash=[6, 4], strokeWidth=1.8).encode(
+            y="y:Q", color=alt.Color("color:N", scale=None))
         chart += alt.Chart(lv).mark_text(clip=True, align="left", dx=4, dy=-6).encode(
             y="y:Q", x=alt.value(4), text="label:N", color=alt.Color("color:N", scale=None))
     # the line colors by source while the level lines use fixed colors: keep the two color scales apart
     st.altair_chart(chart.resolve_scale(color="independent").properties(height=280 if compact else 380),
                     width="stretch")
     st.caption(f"New York time. {live_note} Blue = your 15-minute opening range. Gold = Anchor, pink = Magnet, "
-               "cyan = Flip, green/red = largest + and - charm strikes, purple = Call/Put Wall, white = yesterday's "
+               "cyan = Flip, green/red = largest + and - charm strikes, purple = Call/Put Wall, sky blue = yesterday's "
                "high/low/close, orange = pre-market high/low.")
 
 
