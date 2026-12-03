@@ -730,11 +730,28 @@ def range_bars(ticker, timeframe, start):
     return data.range_bars(ticker, timeframe, start)
 
 
-# the price chart's range buttons: Alpaca bar size and how far back the range starts (1D: today's 5-minute bars)
-RANGES = {"1D": ("5Min", None), "1W": ("30Min", 7), "3M": ("1Day", 92), "YTD": ("1Day", "ytd"),
-          "1Y": ("1Day", 366), "5Y": ("1Week", 5 * 366)}
-BAR_LEN = {"30Min": pd.Timedelta(minutes=30), "1Day": pd.Timedelta(days=1), "1Week": pd.Timedelta(days=7)}
+# the price chart's intervals: Alpaca bar size to fetch, and minutes to merge them into (1h and 4h are built from
+# 30-minute bars starting at 9:30, as TradingView does, so they hold no pre-market minutes)
+INTERVALS = {"1m": ("1Min", 1), "5m": ("5Min", 5), "15m": ("15Min", 15), "30m": ("30Min", 30), "1h": ("30Min", 60),
+             "4h": ("30Min", 240), "1D": ("1Day", None), "1W": ("1Week", None)}
+# ranges: default interval, how far back the range starts (1D: the newest session), intervals offered
+# (only sizes that keep a range to a few thousand bars)
+RANGES = {"1D": ("5m", None, ["1m", "5m", "15m", "30m", "1h"]),
+          "1W": ("30m", 7, ["5m", "15m", "30m", "1h", "4h"]),
+          "3M": ("1D", 92, ["15m", "30m", "1h", "4h", "1D"]),
+          "YTD": ("1D", "ytd", ["1h", "4h", "1D", "1W"]),
+          "1Y": ("1D", 366, ["1h", "4h", "1D", "1W"]),
+          "5Y": ("1W", 5 * 366, ["1D", "1W"])}
 FIRST_DAY = dt.date(2016, 1, 1)  # Alpaca's free history starts in 2016
+MAX_BARS = 20_000  # stop loading older bars past this
+
+
+def merge_bars(df, minutes):
+    """Regular-hours bars merged into `minutes`-long bars counted from each day's 9:30 open."""
+    since_open = df["time"].dt.hour * 60 + df["time"].dt.minute - 570
+    start = df["time"].dt.normalize() + pd.to_timedelta(570 + since_open // minutes * minutes, unit="min")
+    return (df.assign(time=start).groupby("time", as_index=False)
+            .agg(open=("open", "first"), high=("high", "max"), low=("low", "min"), close=("close", "last")))
 
 
 @st.fragment(run_every=2)  # every 2 seconds: new trades stream into the chart
@@ -742,67 +759,70 @@ def price_panel(c, width):
     with st.container(horizontal=True, horizontal_alignment="distribute", key="px_controls"):
         rng = st.segmented_control("Range", list(RANGES), default="1D", key="px_range",
                                    label_visibility="collapsed") or "1D"
+        default_iv, span, offered = RANGES[rng]
+        iv = st.segmented_control("Interval", offered, default=default_iv, key=f"px_iv_{rng}",
+                                  label_visibility="collapsed", help="Bar size") or default_iv
         style = st.segmented_control("Chart style", ["Line", "Candles"], default="Candles", key="px_style",
                                      label_visibility="collapsed") or "Candles"
-    tf, span = RANGES[rng]
-    steps_key = f"px_steps_{ticker}_{rng}"
+    tf, minutes = INTERVALS[iv]
+    steps_key = f"px_steps_{ticker}_{rng}_{iv}"
     steps = st.session_state.get(steps_key, 1)  # scrolling to the left edge loads one more range's worth
     today = dt.datetime.now(NY).date()
-    view = None if tf == "5Min" else dt.date(today.year, 1, 1) if span == "ytd" else today - dt.timedelta(days=span)
+    if span is None:  # 1D: the newest session, plus 4 more to scroll into (5 more per step)
+        view, first = None, today - dt.timedelta(days=5 * steps * 7 // 5 + 5)
+    else:
+        view = dt.date(today.year, 1, 1) if span == "ytd" else today - dt.timedelta(days=span)
+        pad = max(30, (today - view).days) * (steps - 0.75)  # a quarter-range extra to scroll into, then more
+        first = view - dt.timedelta(days=int(pad))
     try:
         with st.spinner("Loading prices..."):  # shows only while Alpaca answers (bars are cached 50 s)
-            px = bars(ticker, 1 if tf != "5Min" else 5 * steps)  # Alpaca 5-minute bars (free IEX feed: real time)
-            if tf == "5Min":
-                hist = px
-            else:
-                pad = max(30, (today - view).days) * (steps - 0.75)  # a quarter-range extra to scroll into, then more
-                hist = range_bars(ticker, tf, max(FIRST_DAY, view - dt.timedelta(days=int(pad))))
+            px = bars(ticker, 1)  # today's 5-minute bars, for the opening range
+            hist = range_bars(ticker, tf, max(FIRST_DAY, first))  # Alpaca bars (free IEX feed: real time)
     except data.DataError as e:
         chips(("error", str(e)))
         px = hist = pd.DataFrame()
     empty = pd.DataFrame({"time": pd.Series(dtype="datetime64[ns]"), "open": [], "high": [], "low": [], "close": []})
     # keep New York wall time; charts convert time-zone-aware times to the PC's zone
     px, hist = [d.assign(time=d["time"].dt.tz_localize(None)) if not d.empty else empty for d in (px, hist)]
+    if minutes and minutes > 30 and not hist.empty:
+        hist = merge_bars(hist, minutes)
     day = px["time"].dt.date.max() if not px.empty else None
-    if day is not None:
-        px = px[px["time"].dt.date == day]  # today's 5-minute bars, for the opening range and the live part
-    # the chart opens on the range itself; the bars before it are there to scroll back into
-    view_from = pd.Timestamp(view) if view else pd.Timestamp(px["time"].min()) if not px.empty else None
+    # the chart opens on the range itself (1D: the newest session); the bars before it are there to scroll back into
+    if view:
+        view_from = pd.Timestamp(view)
+    elif not hist.empty:
+        view_from = hist.loc[hist["time"].dt.date == hist["time"].dt.date.max(), "time"].min()
+    else:
+        view_from = None
     lines = [hist[["time", "close"]]]
     candles = [hist]
 
-    # live part: Alpaca stream trades. 1D: after the last bar, one point per 15 seconds (or 5-minute candles);
-    # longer ranges: the trades move the newest bar (its close, high and low) in place
+    # live part: Alpaca stream trades. Up to 30-minute bars: new bars (or points every 15 seconds on the line) after
+    # the last one; longer bars: the trades move the newest bar (its close, high and low) in place
     keys = data.alpaca_keys()
-    if keys:
+    if keys and not hist.empty:
         feed = live_feed(keys)
         symbol = data.alpaca_symbol(ticker)
         feed.watch(symbol)
         ticks = pd.DataFrame(list(feed.ticks.get(symbol, [])), columns=["ms", "close", "volume"])
         if not ticks.empty:
             ticks["time"] = pd.to_datetime(ticks["ms"], unit="ms", utc=True).dt.tz_convert(NY).dt.tz_localize(None)
-        if not ticks.empty and tf == "5Min":
-            if day is not None:
-                ticks = ticks[(ticks["time"].dt.date == day) & (ticks["time"] > px["time"].max())]
-            live = ticks.set_index("time")["close"].resample("15s").last().dropna().reset_index()
-            if not live.empty:
-                if not px.empty:  # start the live line at the last bar so the two connect
-                    live = pd.concat([px[["time", "close"]].tail(1), live])
-                lines.append(live)
-            # candles: bar times are bar starts, so live candles begin where the last bar ends
-            if not px.empty:
-                ticks = ticks[ticks["time"] >= px["time"].max() + pd.Timedelta(minutes=5)]
-            ohlc = ticks.set_index("time")["close"].resample("5min").ohlc().dropna().reset_index()
-            candles.append(ohlc)
-        elif not ticks.empty and not hist.empty:
-            t0 = hist["time"].iloc[-1]
-            inside = ticks[(ticks["time"] >= t0) & (ticks["time"] < t0 + BAR_LEN[tf])]["close"]
+        t0 = hist["time"].iloc[-1]
+        length = (pd.Timedelta(minutes=minutes) if minutes else pd.Timedelta(days=7 if tf == "1Week" else 1))
+        if not ticks.empty:  # newest bar: the trades inside it move its close, high and low
+            inside = ticks[(ticks["time"] >= t0) & (ticks["time"] < t0 + length)]["close"]
             if not inside.empty:
                 i = hist.index[-1]
                 hist = hist.copy()
                 hist.loc[i, ["close", "high", "low"]] = [inside.iloc[-1], max(hist.at[i, "high"], inside.max()),
                                                          min(hist.at[i, "low"], inside.min())]
                 lines, candles = [hist[["time", "close"]]], [hist]
+        if not ticks.empty and minutes and minutes <= 30:  # and new bars after it, from trades in today's session
+            after = ticks[(ticks["time"] >= t0 + length) & (ticks["time"].dt.date == t0.date())]
+            live = after.set_index("time")["close"].resample("15s").last().dropna().reset_index()
+            if not live.empty:  # start the live line at the last bar so the two connect
+                lines.append(pd.concat([hist[["time", "close"]].tail(1), live]))
+            candles.append(after.set_index("time")["close"].resample(f"{minutes}min").ohlc().dropna().reset_index())
     data_ = pd.concat(lines)
     if data_.empty:
         return st.caption("No price data yet.")
@@ -816,16 +836,15 @@ def price_panel(c, width):
     visible = visible_colors()
     levels = [lv for lv in levels if lv[2] in visible]
     height = 280 if compact else 380
-    opts = dict(lines=levels, height=height, history=True, view_from=view_from, intraday=tf.endswith("Min"))
+    opts = dict(lines=levels, height=height, history=True, view_from=view_from, intraday=bool(minutes))
     if style == "Candles":
         cd = pd.concat(candles).dropna(subset=["open", "close"])
         if cd.empty:
             return st.caption("No candles yet.")
-        older = lw_chart(cd, "px_chart", ticker, "candles", fit_key=f"{ticker} candles {rng}", **opts)
+        older = lw_chart(cd, "px_chart", ticker, "candles", fit_key=f"{ticker} candles {rng} {iv}", **opts)
     else:
-        older = lw_chart(data_, "px_chart", ticker, "area", fit_key=f"{ticker} line {rng}", **opts)
-    # shortcut: 1D stops at about a year of 5-minute bars, since each step reloads every bar shown
-    if older and (steps * 5 < 250 if tf == "5Min" else hist["time"].min().date() > FIRST_DAY):
+        older = lw_chart(data_, "px_chart", ticker, "area", fit_key=f"{ticker} line {rng} {iv}", **opts)
+    if older and len(hist) < MAX_BARS and hist["time"].min().date() > FIRST_DAY:
         st.session_state[steps_key] = steps + 1
         st.rerun(scope="fragment")
 
