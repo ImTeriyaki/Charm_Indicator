@@ -16,16 +16,26 @@
           border: 0; border-radius: 999px; font: 600 12px "Source Sans Pro", sans-serif; cursor: pointer;
           color: #fff; background: #f97316; box-shadow: 0 2px 10px rgba(249, 115, 22, 0.35); }
   #live:hover { background: #ea580c; }
+  /* Auto: fit the price axis to the bars in view (on by default; off keeps the axis where you drag it) */
+  #auto { position: absolute; right: 64px; top: 8px; z-index: 3; padding: 2px 10px; border-radius: 999px;
+          font: 600 11px "Source Sans Pro", sans-serif; cursor: pointer; background: transparent;
+          color: #f97316; border: 1px solid rgba(249, 115, 22, 0.6); }
+  #auto[aria-pressed="true"] { color: #fff; background: #f97316; border-color: #f97316; }
 </style>
 <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
-<div id="c"><div id="legend"></div><button id="live" type="button">Go to realtime &#8594;</button></div>
+<div id="c"><div id="legend"></div><button id="live" type="button">Go to realtime &#8594;</button><button id="auto" type="button" title="Auto-fit the price axis to the bars in view, also after changing the range" aria-pressed="true">Auto</button></div>
 <script>
 const L = LightweightCharts;
 const box = document.getElementById('c'), legend = document.getElementById('legend');
 const send = (type, extra) => parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, extra), '*');
-const liveBtn = document.getElementById('live');
+const liveBtn = document.getElementById('live'), autoBtn = document.getElementById('auto');
+let auto = true;
+try { auto = localStorage.getItem('lw-auto') !== 'off'; } catch (e) {} // remembered between visits
+autoBtn.setAttribute('aria-pressed', auto);
+// Auto on: the price axis follows the bars in view; off: it stays where it is
+const fitPrice = () => chart.priceScale('right').applyOptions({ autoScale: auto });
 let chart, series, kind, fitKey, priceLines = [], name = '', lastPrice = '', history = false, shown = [], asked = null, busy = false;
 
 const showPrice = price => { legend.innerHTML = ''; legend.append(name + ' '); const b = document.createElement('strong');
@@ -42,6 +52,12 @@ function render(a) {
       showPrice(d ? (d.value !== undefined ? d.value : d.close).toFixed(2) : lastPrice);
     });
     liveBtn.onclick = () => chart.timeScale().scrollToRealTime();
+    autoBtn.onclick = () => {
+      auto = !auto;
+      autoBtn.setAttribute('aria-pressed', auto);
+      try { localStorage.setItem('lw-auto', auto ? 'on' : 'off'); } catch (e) {}
+      fitPrice();
+    };
     chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
       if (!r) return;
       liveBtn.style.display = chart.timeScale().scrollPosition() < -2 ? 'block' : 'none'; // newest bar off screen
@@ -86,6 +102,7 @@ function render(a) {
     fitKey = a.fit_key;
     if (a.view_from && a.view_from > d[0].time) chart.timeScale().setVisibleRange({ from: a.view_from, to: d[d.length - 1].time });
     else chart.timeScale().fitContent();
+    if (auto) fitPrice(); // undo any dragging of the price axis
   }
   name = a.name;
   const last = a.data[a.data.length - 1];
