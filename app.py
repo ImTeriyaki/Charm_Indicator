@@ -455,12 +455,16 @@ def build():
     T = (close - now).total_seconds() / (365 * 86400)
     if T <= 0:
         return {**c, "msg": ("info", f"The {expiry} options have expired. Pick a later expiration.")}
-    df = df.dropna()
-    if df["oi"].sum() == 0:
+    if df["oi"].fillna(0).sum() == 0:
         return {**c, "msg": ("info", f"{info['source']} shows open interest as 0 for every {ticker} {expiry} "
                                      "contract (Yahoo resets it overnight and refills it around the open). Charm, "
-                                     "Anchor, Magnet and Flip need open interest: switch the data source to "
-                                     "Tradytics, or try again after 9:30 a.m. New York.")}
+                                     "Anchor, Magnet and Flip need open interest: switch the data source, "
+                                     "or try again after 9:30 a.m. New York.")}
+    if df["iv"].isna().all():  # e.g. Alpaca's free feed overnight, for contracts with no fresh quotes
+        return {**c, "msg": ("info", f"{info['source']} has no implied volatility yet for the {ticker} {expiry} "
+                                     "contracts. Charm needs it: try **Next expiration**, or again after 9:30 a.m. "
+                                     "New York.")}
+    df = df.dropna()
     df = df[(df["iv"] > 0.01) & (df["iv"] < 5) & (df["oi"] > 0) & ((df["strike"] / S - 1).abs() <= band / 100)]
     if df.empty:
         return {**c, "msg": ("info", "No contracts with open interest and a usable implied volatility in this "
