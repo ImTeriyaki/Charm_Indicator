@@ -10,7 +10,7 @@
 
   // ---------- what the menu shows ----------
   const ACCENT = '#f97316'; // orange button
-  const LOGO = 'Charm Dashboard';
+  const LOGO = 'Teriyaki Stock Dashboard';
   const go = id => () => { // scroll to a widget box (keyed "widget_" plus its id in app.py)
     const box = document.querySelector(`.st-key-widget_${id}`);
     if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -232,7 +232,7 @@
   const logo = el('a', 'card-nav__logo');
   logo.href = '#';
   logo.setAttribute('aria-label', LOGO);
-  logo.append(el('span', '', 'Charm'), el('span', 'card-nav__logo-dot', '·'), el('span', '', 'Dashboard'));
+  logo.append(el('span', '', 'Teriyaki'), el('span', 'card-nav__logo-dot', '·'), el('span', '', 'Stock Dashboard'));
   // the logo goes back to the home screen (by clicking the page's own Home button); on the home screen, to the top
   logo.addEventListener('click', e => {
     e.preventDefault();

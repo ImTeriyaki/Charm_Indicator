@@ -21,7 +21,7 @@ GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b
 WALL, PREV, PRE = "#a855f7", "#0ea5e9", "#f97316"  # Call/Put Wall, yesterday's levels, pre-market levels
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-st.set_page_config(page_title="Charm Exposure", layout="wide")
+st.set_page_config(page_title="Teriyaki Stock Dashboard", layout="wide")
 # Phone screens: Streamlit stacks every column, so keep favorites rows and the title row on one line,
 # show numbers two per row, and shrink the biggest text.
 st.html("""<style>
