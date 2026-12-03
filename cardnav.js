@@ -20,15 +20,9 @@
       .find(b => b.textContent.includes(label));
     if (button) button.click();
   };
-  const openGuide = () => {
-    go('guide')();
-    const summary = document.querySelector('.st-key-widget_guide details:not([open]) summary');
-    if (summary) summary.click();
-  };
   const ITEMS = [
     {
       label: 'Indicators',
-      description: 'Where price may pin, stall or speed up.',
       links: [
         { label: 'Anchor, Magnet & Flip', widget: 'levels' },
         { label: 'Support & resistance', widget: 'sr' },
@@ -37,7 +31,6 @@
     },
     {
       label: 'Charts',
-      description: 'Price with levels, live trades and the biggest charm strikes.',
       links: [
         { label: 'Price chart', widget: 'price' },
         { label: 'Live price', widget: 'live' },
@@ -46,11 +39,9 @@
     },
     {
       label: 'Your setup',
-      description: 'Favorites, layout and the plain-English guide.',
       links: [
         { label: 'Favorites', widget: 'favorites' },
-        { label: 'Customize layout', onClick: clickSidebar('Customize layout') },
-        { label: 'How to read this', widget: 'guide', onClick: openGuide }
+        { label: 'Customize layout', onClick: clickSidebar('Customize layout') }
       ]
     }
   ];

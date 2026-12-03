@@ -94,5 +94,5 @@ Open interest is updated once a day, whichever source you use. The price chart u
   at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low from
   Yahoo. Above price = resistance, below = support.
 - It refreshes on its own every 1 to 5 minutes (slider). Data is cached for 50 seconds.
-- Open **How to read this dashboard** at the bottom of the page and click a topic (Start here, Flip, Magnet,
+- The **How to read this dashboard** guide is hidden by default; turn it on in **Customize layout**, then open it and click a topic (Start here, Flip, Magnet,
   Anchor, Charm, Walls, yesterday and pre-market levels, opening range, chart controls, limits) to read about it.

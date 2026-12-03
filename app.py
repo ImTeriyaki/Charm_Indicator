@@ -160,7 +160,7 @@ DEFAULT_LAYOUT = [("summary", "Full"), ("favorites", "Small"), ("live", "Large")
 def load_layout():
     items = [it for it in load_json("layout.json", []) if it.get("id") in WIDGETS and it.get("size") in SIZES]
     have = {it["id"] for it in items}
-    return items + [{"id": i, "size": s, "show": True} for i, s in DEFAULT_LAYOUT if i not in have]
+    return items + [{"id": i, "size": s, "show": i != "guide"} for i, s in DEFAULT_LAYOUT if i not in have]  # guide: off
 
 
 def move_widget(i, step):
@@ -524,8 +524,7 @@ def w_summary(c, width):
                  ("Calls: charm exposure", money(by["call"].sum()), None),
                  ("Puts: charm exposure", money(by["put"].sum()), None),
                  ("Total (calls + puts)", money(by["net"].sum()), None)], width, "summary")
-    st.caption(f"Expiration {expiry}: {c['hours']:,.1f} hours left. Each charm figure is the change in delta, in "
-               "dollars of stock, if one calendar day passes with price and IV unchanged.")
+    st.caption(f"Expiration {expiry} · {c['hours']:,.1f} hours left")
 
 
 def w_levels(c, width):
@@ -549,19 +548,11 @@ def w_levels(c, width):
                f"total gamma now {money(c['gex_now'])}")]
     metric_grid(items, width, "levels")
     if anchor["gex"] > 0 and c["stacked"]:
-        st.success("Strongest pin read: positive-gamma Anchor with the heaviest charm on it. Price tends to drift "
-                   "back toward the Anchor; breakouts away from it often stall.")
+        st.success("Strong pin at the Anchor.")
     elif anchor["gex"] > 0:
-        st.info("Positive-gamma Anchor: a magnet, but charm is strongest elsewhere, so conviction is lower.")
+        st.info("Anchor pulls price, but weaker (charm is elsewhere).")
     else:
-        st.warning("Negative-gamma Anchor: not a pin. Dealer hedging can push price away from it or speed moves "
-                   "through it.")
-    if c["gex_now"] > 0:
-        st.markdown("**Calm zone (positive gamma).** Dealers trade against moves: dips get bought, rips get sold. "
-                    "Moves tend to be slower and fade back.")
-    else:
-        st.markdown("**Fast zone (negative gamma).** Dealers trade with moves: drops get sold, rallies get bought. "
-                    "Moves tend to run further and faster.")
+        st.warning("Anchor pushes price away (negative gamma).")
 
 
 # level lines are told apart by their color, so the toggles map names to colors
@@ -610,9 +601,6 @@ def w_sr(c, width):
     if not items:
         return st.caption("No support or resistance levels yet. Yahoo had no recent bars and there is no option data.")
     metric_grid(items, width, "sr")
-    st.caption("Levels where price often reacts, not where it must. Walls come from option open interest (need option "
-               "data); yesterday's and pre-market levels come from Yahoo 5-minute bars. Above price = resistance, "
-               "below = support. Purple = walls, sky blue = yesterday, orange = pre-market on the price chart.")
 
 
 def charm_chart(c, key):
@@ -648,8 +636,6 @@ def w_charm(c, width):
         pick = st.segmented_control("Show", list(names), default="Total", key="charm_pick",
                                     label_visibility="collapsed") or "Total"
         charm_chart(c, names[pick])
-    st.caption("Green = positive, red = negative. Dashed grey = current price. Gold = Anchor. Pink = Magnet. "
-               "Cyan = Flip.")
 
 
 def w_price(c, width):
@@ -680,7 +666,6 @@ def price_panel(c, width):
 
     # live part: Finnhub trades after the last Yahoo bar, one point per 15 seconds (or 5-minute candles)
     token = os.environ.get("FINNHUB_API_KEY")
-    live_note = "Add a Finnhub key to extend this chart with live trades."
     if token:
         feed = live_feed(token)
         symbol = ticker.replace("-", ".")
@@ -700,7 +685,6 @@ def price_panel(c, width):
                 ticks = ticks[ticks["time"] >= px["time"].max() + pd.Timedelta(minutes=5)]
             ohlc = ticks.set_index("time")["close"].resample("5min").ohlc().dropna().reset_index()
             candles.append(ohlc.assign(source=LIVE))
-        live_note = f"Live from Finnhub after the last Yahoo bar (connection: {feed.status})."
     data_ = pd.concat(lines)
     if data_.empty:
         return st.caption("No price data yet today.")
@@ -758,9 +742,6 @@ def price_panel(c, width):
     # the line colors by source while the level lines use fixed colors: keep the two color scales apart
     st.altair_chart(chart.resolve_scale(color="independent").properties(height=280 if compact else 380),
                     width="stretch")
-    st.caption(f"New York time. {live_note} Blue = your 15-minute opening range. Gold = Anchor, pink = Magnet, "
-               "cyan = Flip, green/red = largest + and - charm strikes, purple = Call/Put Wall, sky blue = yesterday's "
-               "high/low/close, orange = pre-market high/low.")
 
 
 def w_table(c, width):
@@ -801,7 +782,6 @@ def w_favorites(c, width):
                     st.markdown(f":{'green' if chg >= 0 else 'red'}[**{text}**]", width="content")
                 st.button("★", key=f"unfav_{t}", on_click=fav_remove, args=(t,), type="tertiary",
                           width="content", help=f"Remove {t} from favorites")
-    st.caption("Delayed about 15 min (Yahoo). Color = up or down vs. yesterday's close. Click ★ to remove.")
 
 
 def w_guide(c, width):
@@ -836,9 +816,7 @@ def live_panel(token, width):
     if feed.status.startswith("error"):
         st.error(f"Finnhub {feed.status}. Check FINNHUB_API_KEY, then restart the dashboard.")
     if not pts:
-        return st.caption(f"Connection: {feed.status}. Waiting for {symbol} trades. Finnhub only sends trades "
-                          "while the stock is trading (9:30 a.m. to 4 p.m. New York for most US stocks), and the "
-                          "chart starts from when you opened it.")
+        return st.caption(f"Waiting for {symbol} trades ({feed.status}).")
     df = pd.DataFrame(pts, columns=["ms", "price", "volume"])
     df["time"] = pd.to_datetime(df["ms"], unit="ms", utc=True).dt.tz_convert(NY).dt.tz_localize(None)
     per_sec = df.set_index("time")["price"].resample("1s").last().dropna().reset_index()  # busy tickers trade 100s/sec
@@ -851,7 +829,6 @@ def live_panel(token, width):
         y=alt.Y("price:Q", title=None, scale=alt.Scale(zero=False)),
         tooltip=[alt.Tooltip("time:T", format="%H:%M:%S"), alt.Tooltip("price:Q", format=",.2f")])
     st.altair_chart(line.properties(height=220 if compact else 280), width="stretch")
-    st.caption(f"Real-time trades from Finnhub, one point per second. Connection: {feed.status}.")
 
 
 RENDER = {"summary": w_summary, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
@@ -869,10 +846,8 @@ def board():
             st.warning(f"DELAYED DATA ({info['source']}). {info['note']}")
         else:
             st.success(f"LIVE DATA ({info['source']}). {info['note']}")
-        st.caption(f"Quote time: {info['as_of'] or 'unknown'} (UTC). Dashboard refreshed "
-                   f"{dt.datetime.now(NY):%H:%M:%S} New York. Open interest is reported once a day, as of the "
-                   "previous session's close."
-                   + (f" Tradytics calls left today: {info['calls_left_today']}." if info["calls_left_today"] else ""))
+        st.caption(f"Refreshed {dt.datetime.now(NY):%H:%M:%S} New York"
+                   + (f" · Tradytics calls left today: {info['calls_left_today']}" if info["calls_left_today"] else ""))
     if "msg" in c:
         getattr(st, c["msg"][0])(c["msg"][1])
     shown = [it for it in layout if it["show"]]
