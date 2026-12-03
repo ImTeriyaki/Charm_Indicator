@@ -71,9 +71,11 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
 
 ## Using it
 
+- **Times on screen are Central (CT)**: the chart axes, hover labels, the timer, "Refreshed" and the last trade. The
+  market itself still runs on New York time (Central is always one hour behind), so the logic stays there.
 - The **market timer** under the menu bar counts down to the next open or close of the US stock market (NYSE,
-  9:30 a.m. to 4:00 p.m. New York time), with weekends, holidays and 1:00 p.m. early closes for 2026 and 2027. The
-  dot is green when open, amber in pre-market (4:00 to 9:30 a.m.) and gray when closed. Add 2028's dates to the lists
+  8:30 a.m. to 3:00 p.m. Central), with weekends, holidays and noon Central early closes for 2026 and 2027. The
+  dot is green when open, amber in pre-market (3:00 to 8:30 a.m. Central) and gray when closed. Add 2028's dates to the lists
   at the top of `markettimer.js` when NYSE publishes them.
 - The page opens on a **home screen** titled Teriyaki Stock Dashboard (React Bits' GradientText style): one small card per favorite with its logo, name, price, today's change
   and a small chart of today's price (green if up on the day, red if down; dotted line = yesterday's close; hover it to see the price at each 5-minute mark; Alpaca). Click a card (or its **Open dashboard** button) to view that stock; **← Home** next to the title, or the
@@ -93,7 +95,7 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   blue area under **Line**) and continues them with live trades (one point per 15 seconds), streaming new bars
   in every 2 seconds. Drag left to go back in time: older days load as you near the edge (up to about a year), and **Go to realtime** jumps back to the newest bar. Pick a range at its top: **1D** (5-minute bars), **1W** (30-minute), **3M**, **YTD** and **1Y** (daily) or **5Y**
   (weekly), and a bar size in the row under it: **1m, 5m, 15m, 30m, 1h, 4h, 1D, 1W** (each range offers the sizes
-  that keep it to a few thousand bars; 1h and 4h bars start at the 9:30 open). Live trades add new bars on 30m
+  that keep it to a few thousand bars; 1h and 4h bars start at the 8:30 a.m. Central open). Live trades add new bars on 30m
   and smaller and move the newest bar on bigger ones. Alpaca's free IEX history reaches back to about
   2020, so dragging 5Y further back finds little. The orange **Auto** button (top right of the chart, on by default)
   fits the price axis to the bars in view and refits it on every range change; click it off to keep the axis where
