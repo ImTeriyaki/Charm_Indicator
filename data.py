@@ -214,6 +214,16 @@ def intraday_bars(symbol, days=1):
     return df[df["time"].dt.date.isin(keep)].reset_index(drop=True)
 
 
+def range_bars(symbol, timeframe, start):
+    """Alpaca bars of any size ("30Min", "1Day", "1Week") from `start` (a date) to now, New York time; minute bars
+    keep regular hours only. Daily and weekly bars are stamped at midnight New York."""
+    df = _bars_since(symbol, start, timeframe)
+    if timeframe.endswith("Min"):
+        tod = df["time"].dt.strftime("%H:%M")
+        df = df[(tod >= "09:30") & (tod < "16:00")]
+    return df.reset_index(drop=True)
+
+
 def day_levels(symbol):
     """Yesterday's regular-session high, low and close and today's pre-market (4:00 to 9:30) high and low.
 

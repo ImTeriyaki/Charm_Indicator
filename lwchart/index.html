@@ -58,7 +58,7 @@ function render(a) {
     rightPriceScale: { scaleMargins: { top: 0.3, bottom: 0.25 } }, // room for the legend
     crosshair: { horzLine: { visible: false, labelVisible: false } },
     grid: { vertLines: { visible: false }, horzLines: { visible: false } },
-    timeScale: { timeVisible: true, secondsVisible: !!a.seconds },
+    timeScale: { timeVisible: a.intraday !== false, secondsVisible: !!a.seconds },
   });
   if (kind !== a.kind) { // area <-> candles: swap the series
     if (series) chart.removeSeries(series);
@@ -80,11 +80,9 @@ function render(a) {
   priceLines.forEach(l => series.removePriceLine(l));
   priceLines = (a.lines || []).map(l => series.createPriceLine({
     price: l.price, color: l.color, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: true, title: l.title }));
-  if (fitKey !== a.fit_key && d.length) { // new stock or style: show the newest session (or everything, without history)
+  if (fitKey !== a.fit_key && d.length) { // new stock, style or range: open on the range (or show everything)
     fitKey = a.fit_key;
-    const day = t => Math.floor(t / 86400);
-    const first = d.findIndex(b => day(b.time) === day(d[d.length - 1].time));
-    if (history && first > 0) chart.timeScale().setVisibleLogicalRange({ from: first - 0.5, to: d.length + 4 });
+    if (a.view_from && a.view_from > d[0].time) chart.timeScale().setVisibleRange({ from: a.view_from, to: d[d.length - 1].time });
     else chart.timeScale().fitContent();
   }
   name = a.name;
