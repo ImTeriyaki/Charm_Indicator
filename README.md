@@ -9,6 +9,7 @@ Files:
 - `data.py`: data sources (Tradytics, Yahoo)
 - `live.py`: Finnhub real-time trades websocket for the Live price widget
 - `dotfield.js`: the orange dot background (React Bits' DotField, ported to plain JavaScript; colors at the top)
+- `borderglow.js`: the orange edge glow that follows the cursor on each widget box (React Bits' BorderGlow)
 
 ## Data sources
 
