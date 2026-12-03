@@ -30,6 +30,7 @@ st.html("""<style>
 /* auto-refreshes every few seconds: keep the page as it is while one runs (Streamlit dims everything to a third until
    it ends, which blinks the whole page); the "Running" sign in the top corner still shows it */
 [data-stale="true"] { opacity: 1 !important; transition: none !important; }
+.w-title { font-weight: 600; font-size: 1rem; line-height: 1.6; display: flex; align-items: center; }
 /* favorites: slim rows and a small ticker button */
 [class*="st-key-favrow_"] { padding: 0.3rem 0.6rem !important; }
 [class*="st-key-favrow_"] button { min-height: 1.8rem; padding: 0.1rem 0.75rem; }
@@ -45,7 +46,7 @@ st.html("""<style>
 </style>""")
 # React Bits effects ported to plain JavaScript, run in the page (not in a frame): the orange dot background and
 # the orange edge glow on the widget boxes
-for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js", "cursor.js"):
+for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js", "cursor.js", "infotips.js"):
     with open(os.path.join(HERE, js), encoding="utf-8") as f:
         st.html(f"<script>{f.read()}</script>", unsafe_allow_javascript=True)
 # phones get the compact layout by default (one charm chart at a time, shorter charts); a sidebar switch overrides it
@@ -165,6 +166,93 @@ WIDGETS = {
     "charm": "Charm exposure by strike",
     "table": "Largest charm strikes",
     "guide": "How to read this dashboard",
+}
+# What each widget, tile and chart line means, for the "i" icons (infotips.js). Plain English, and for each level:
+# does price tend to come toward it, bounce off it, or slice through it. Tendencies only, not promises.
+WIDGET_TIPS = {
+    "summary": "The latest price and how much hedging the clock forces on calls, puts and both. Charm grows through "
+               "the day and is strongest in the afternoon, especially on options expiring today.",
+    "favorites": "Your saved stocks. Click one to open it, or its star to remove it.",
+    "live": "Every trade as it happens, from Alpaca's free IEX feed. The chart shows the last price each second.",
+    "price": "Today's price with the key levels drawn on it. Turn lines on with the buttons above the chart; hover "
+             "the little i on each one to see what it means.",
+    "levels": "Where dealer hedging is heaviest, and whether it pulls price in (Magnet) or lets it run (Repel). "
+              "These describe how price tends to move near each strike, not which way it will go.",
+    "sr": "Prices where moves often pause or turn: option walls plus yesterday's and the pre-market's highs and lows.",
+    "charm": "Charm per strike: how much hedging the passing of time forces there. Green is positive, red negative, "
+             "from the option owners' side. The tallest bars matter most, mostly in the afternoon.",
+    "table": "The 15 strikes with the biggest charm, largest first, with their gamma.",
+    "guide": "Longer explanations of every indicator, one topic per button.",
+}
+TIPS = {
+    "price": "The latest trade price. Every level on this page is measured from it.",
+    "calls": "How much the hedging on all call options changes per day just from time passing, in dollars of stock. "
+             "Bigger = more buying or selling the clock forces, strongest late in the day.",
+    "puts": "The same for put options: hedging that time alone forces, in dollars of stock per day.",
+    "total": "Calls plus puts. The bigger this is (either sign), the more the clock pushes hedging into the close. "
+             "In the afternoon price often drifts toward the strikes with the biggest charm.",
+    "anchor": "The strike where dealer hedging is biggest: the most important price on the board.\n\nWhether price "
+              "is pulled to it or runs through it depends on its type, in the next tile.",
+    "type_magnet": "MAGNET: price is pulled TOWARD this strike.\n\nDealers sell as price rises into it and buy as it "
+                   "falls into it, so moves slow down near it and price tends to stick there. It is hard to break "
+                   "through; if price does break through and hold, the pull can turn into a push away.",
+    "type_repel": "REPEL: price does NOT settle here.\n\nDealers sell as price drops and buy as it rises, which adds "
+                  "fuel to moves. Near this strike moves speed up in whichever direction they are already going, so "
+                  "price tends to slice THROUGH the line and keep going away from it, rather than stopping or "
+                  "bouncing. Friendlier to breakouts.",
+    "stacked_yes": "The clock effect (charm) is strongest at the same strike as the Anchor. Both point at one price: "
+                   "the strongest sign that price drifts to the Anchor and pins there into the close.",
+    "stacked_no": "Charm is strongest at a different strike than the Anchor, so the pull toward the Anchor late in "
+                  "the day is weaker. Watch both prices.",
+    "magnet": "The strike that pulls price hardest. Price tends to move TOWARD it and slow down or stall there, like a "
+              "ball rolling into a dip. A natural profit target; a breakout heading away from it is more likely to "
+              "stall and drift back. The pull is strongest when price is near it.",
+    "flip": "Where dealer hedging switches sides. Price is not pulled to or pushed from this line; it changes HOW "
+            "price moves.\n\nAbove it: calm, moves fade and chop back and forth.\nBelow it: fast, moves keep "
+            "going. Dropping down through it often speeds the fall; rising up through it often calms things down.",
+    "flip_none": "Hedging is on one side across the whole range shown, so there is no switch point. Check total gamma "
+                 "in Price vs Flip: positive = calm, negative = fast.",
+    "above_flip": "Price is ABOVE the Flip: the calm zone. Dealers lean against moves, so breakouts tend to fizzle "
+                  "and price chops back and forth.",
+    "below_flip": "Price is BELOW the Flip: the fast zone. Dealers add to moves, so breakouts tend to follow through "
+                  "and drops can speed up.",
+    "call_wall": "A ceiling. The strike above price with the most call hedging; dealers sell into rallies here, so "
+                 "price tends to slow down and turn back below it. A clean break and hold above it can open a "
+                 "bigger move up.",
+    "put_wall": "A floor. The strike below price with the most put hedging; dealers buy dips here, so price tends to "
+                "slow down and bounce above it. A clean break below it can open a bigger move down.",
+    "prev_high": "Yesterday's high, one of the most-watched levels. Price coming up to it often pauses or turns back "
+                 "down; breaking it and holding above is a common sign of strength.",
+    "prev_low": "Yesterday's low. Price falling to it often pauses or bounces; breaking it and staying below is a "
+                "common sign of weakness.",
+    "prev_close": "Yesterday's closing price. Above it the stock is up on the day, below it down. Price often comes "
+                  "back to test it.",
+    "pre_high": "The highest price from 3:00 to 8:30 a.m. Central. An opening breakout often pauses here; getting "
+                "above it and holding is a sign of strength.",
+    "pre_low": "The lowest price from 3:00 to 8:30 a.m. Central. Price often pauses or bounces here; losing it is a "
+               "sign of weakness.",
+    "last_trade": "The price of the most recent trade on the IEX exchange, and when it happened.",
+    "window_change": "How far the price moved over the window you picked above the tiles.",
+    "trades": "How many trades IEX reported in the window, and how many shares changed hands. IEX is a slice of all "
+              "trading, so the real totals are larger.",
+}
+LINE_TIPS = {
+    "Anchor": "Gold. The strike with the biggest dealer hedging. If it is a Magnet type, price is pulled toward it "
+              "and sticks; if it is a Repel type, price speeds through it. The Anchor type tile says which.",
+    "Magnet": "Pink. Price tends to move TOWARD this line and slow down or stall there. A natural profit target.",
+    "Flip": "Cyan. Not a target: above it moves are calm and fade, below it moves are fast and keep going. "
+            "Dropping through it often speeds the fall.",
+    "Charm strikes": "Green and red. The strikes with the biggest charm (the clock effect). In the afternoon price "
+                     "often drifts toward the biggest ones, especially on today's expiration.",
+    "Opening range": "Blue. High and low of the first 15 minutes (8:30 to 8:45 a.m. Central). Breaking out above "
+                     "the high or below the low is the entry signal; inside the box is chop.",
+    "Price": "Gray. The latest price, so you can see where it sits against every other line.",
+    "Call/Put walls": "Purple. Call Wall above price acts as a ceiling (price tends to turn back down), Put Wall "
+                      "below acts as a floor (price tends to bounce). A clean break through either can run further.",
+    "Yesterday H/L/C": "Sky blue. Yesterday's high, low and close. Price often pauses or turns at the high and low; "
+                       "breaking one and holding beyond it often keeps going.",
+    "Pre-market H/L": "Orange. The 3:00 to 8:30 a.m. Central range. Breakouts often pause at these; holding beyond "
+                      "one is a sign of strength (above) or weakness (below).",
 }
 SIZES = {"Small": 4, "Medium": 6, "Large": 8, "Full": 12}  # out of 12 columns per row
 DEFAULT_LAYOUT = [("summary", "Full"), ("favorites", "Small"), ("live", "Large"), ("price", "Full"),
@@ -553,15 +641,21 @@ BENTO_CSS = """<style>
 </style>"""
 
 
+def info_icon(text):
+    """The little "i" icon; infotips.js shows the text when you hover or tap it."""
+    return f' <span class="info-i" tabindex="0" data-tip="{html.escape(text)}">i</span>' if text else ""
+
+
 def metric_grid(items, width):
-    """items: (label, value, note) as a bento grid of tiles (magicbento.js adds the spotlight, edge glow and tilt).
+    """items: (label, value, note) or (label, value, note, tip) as a bento grid of tiles (magicbento.js adds the
+    spotlight, edge glow and tilt). A tip puts an "i" icon on the label (infotips.js shows the text on hover).
     The first tile spans two columns when the widget is wide enough for it."""
     esc = lambda x: html.escape(str(x))
     tiles = []
-    for i, (label, value, note) in enumerate(items):
+    for i, (label, value, note, *tip) in enumerate(items):
         wide = " bento-tile--wide" if i == 0 and width >= 6 and len(items) >= 3 else ""
         # data-key: names the tile (magicbento.js)
-        tiles.append(f'<div class="bento-tile{wide}" data-key="{esc(label)}"><div class="bento-tile__label">{esc(label)}</div>'
+        tiles.append(f'<div class="bento-tile{wide}" data-key="{esc(label)}"><div class="bento-tile__label">{esc(label)}{info_icon(tip[0] if tip else None)}</div>'
                      f'<div class="bento-tile__value">{esc(value)}</div>'
                      + (f'<div class="bento-tile__note">{esc(note)}</div>' if note else "") + "</div>")
     st.html(BENTO_CSS + '<div class="bento">' + "".join(tiles) + "</div>")
@@ -599,10 +693,10 @@ def w_summary(c, width):
     if "by" not in c:
         return no_data(c)
     by = c["by"]
-    metric_grid([(f"{ticker} price", f"${c['S']:,.2f}", None),
-                 ("Calls: charm exposure", money(by["call"].sum()), None),
-                 ("Puts: charm exposure", money(by["put"].sum()), None),
-                 ("Total (calls + puts)", money(by["net"].sum()), None)], width)
+    metric_grid([(f"{ticker} price", f"${c['S']:,.2f}", None, TIPS["price"]),
+                 ("Calls: charm exposure", money(by["call"].sum()), None, TIPS["calls"]),
+                 ("Puts: charm exposure", money(by["put"].sum()), None, TIPS["puts"]),
+                 ("Total (calls + puts)", money(by["net"].sum()), None, TIPS["total"])], width)
     st.caption(f"Expiration {expiry} · {c['hours']:,.1f} hours left")
 
 
@@ -611,20 +705,24 @@ def w_levels(c, width):
         return no_data(c)
     S, anchor, magnet, flip = c["S"], c["anchor"], c["magnet"], c["flip"]
     pct = lambda x: f"{(x / S - 1) * 100:+.2f}% from price"
-    items = [("Anchor (heaviest gamma)", f"{anchor['strike']:g}", pct(anchor["strike"])),
-             ("Anchor type", "Magnet" if anchor["gex"] > 0 else "Repel",
-              f"{'positive' if anchor['gex'] > 0 else 'negative'} gamma, {money(anchor['gex'])} per 1% move"),
-             ("Charm stacked at Anchor", "Yes" if c["stacked"] else "No", f"strongest charm at {c['charm_peak']:g}")]
+    pulls = anchor["gex"] > 0
+    items = [("Anchor (heaviest gamma)", f"{anchor['strike']:g}", pct(anchor["strike"]), TIPS["anchor"]),
+             ("Anchor type", "Magnet" if pulls else "Repel",
+              f"{'positive' if pulls else 'negative'} gamma, {money(anchor['gex'])} per 1% move",
+              TIPS["type_magnet" if pulls else "type_repel"]),
+             ("Charm stacked at Anchor", "Yes" if c["stacked"] else "No", f"strongest charm at {c['charm_peak']:g}",
+              TIPS["stacked_yes" if c["stacked"] else "stacked_no"])]
     if magnet is None:
-        items.append(("Magnet (most + gamma)", "None", "no positive-gamma strike in range"))
+        items.append(("Magnet (most + gamma)", "None", "no positive-gamma strike in range", TIPS["magnet"]))
     else:
         items.append(("Magnet (most + gamma)", f"{magnet['strike']:g}",
                       "same as Anchor" if magnet["strike"] == anchor["strike"]
-                      else f"{pct(magnet['strike'])}, {money(magnet['gex'])}"))
+                      else f"{pct(magnet['strike'])}, {money(magnet['gex'])}", TIPS["magnet"]))
     items += [("Flip (gamma changes sign)", "None in range" if flip is None else f"{flip:,.2f}",
-               None if flip is None else pct(flip)),
+               None if flip is None else pct(flip), TIPS["flip_none" if flip is None else "flip"]),
               ("Price vs Flip", "-" if flip is None else ("Above" if S > flip else "Below"),
-               f"total gamma now {money(c['gex_now'])}")]
+               f"total gamma now {money(c['gex_now'])}",
+               None if flip is None else TIPS["above_flip" if S > flip else "below_flip"])]
     metric_grid(items, width)
     if anchor["gex"] > 0 and c["stacked"]:
         chips(("success", "Strong pin at the Anchor"))
@@ -666,17 +764,17 @@ def w_sr(c, width):
     pct = lambda x: f"{(x / S - 1) * 100:+.2f}% from price" if S else None
     items = []
     if c.get("call_wall") is not None:
-        items.append(("Call Wall (resistance)", f"{c['call_wall']:g}", pct(c["call_wall"])))
+        items.append(("Call Wall (resistance)", f"{c['call_wall']:g}", pct(c["call_wall"]), TIPS["call_wall"]))
     if c.get("put_wall") is not None:
-        items.append(("Put Wall (support)", f"{c['put_wall']:g}", pct(c["put_wall"])))
+        items.append(("Put Wall (support)", f"{c['put_wall']:g}", pct(c["put_wall"]), TIPS["put_wall"]))
     if "prev_high" in dl:
         d = f"{dl['prev_day']:%b %d}"
-        items += [(f"{d} high", f"{dl['prev_high']:,.2f}", pct(dl["prev_high"])),
-                  (f"{d} low", f"{dl['prev_low']:,.2f}", pct(dl["prev_low"])),
-                  (f"{d} close", f"{dl['prev_close']:,.2f}", pct(dl["prev_close"]))]
+        items += [(f"{d} high", f"{dl['prev_high']:,.2f}", pct(dl["prev_high"]), TIPS["prev_high"]),
+                  (f"{d} low", f"{dl['prev_low']:,.2f}", pct(dl["prev_low"]), TIPS["prev_low"]),
+                  (f"{d} close", f"{dl['prev_close']:,.2f}", pct(dl["prev_close"]), TIPS["prev_close"])]
     if "pre_high" in dl:
-        items += [("Pre-market high", f"{dl['pre_high']:,.2f}", pct(dl["pre_high"])),
-                  ("Pre-market low", f"{dl['pre_low']:,.2f}", pct(dl["pre_low"]))]
+        items += [("Pre-market high", f"{dl['pre_high']:,.2f}", pct(dl["pre_high"]), TIPS["pre_high"]),
+                  ("Pre-market low", f"{dl['pre_low']:,.2f}", pct(dl["pre_low"]), TIPS["pre_low"])]
     if not items:
         return st.caption("No support or resistance levels yet. Alpaca had no recent bars and there is no option data.")
     metric_grid(items, width)
@@ -962,9 +1060,10 @@ def live_panel(keys, width):
     per_sec = df.set_index("time")["price"].resample("1s").last().dropna().reset_index()  # busy tickers trade 100s/sec
     last, first = df["price"].iloc[-1], df["price"].iloc[0]
     last_at = pd.Timestamp(df["ms"].iloc[-1], unit="ms", tz="UTC").tz_convert(CT)
-    metric_grid([("Last trade", f"${last:,.2f}", f"{last_at:%H:%M:%S} CT"),
-                 (f"Change, last {minutes} min", f"{(last / first - 1) * 100:+.2f}%", f"{last - first:+,.2f}"),
-                 ("Trades", f"{len(df):,}", f"{df['volume'].sum():,.0f} shares")], width)
+    metric_grid([("Last trade", f"${last:,.2f}", f"{last_at:%H:%M:%S} CT", TIPS["last_trade"]),
+                 (f"Change, last {minutes} min", f"{(last / first - 1) * 100:+.2f}%", f"{last - first:+,.2f}",
+                  TIPS["window_change"]),
+                 ("Trades", f"{len(df):,}", f"{df['volume'].sum():,.0f} shares", TIPS["trades"])], width)
     lw_chart(per_sec.rename(columns={"price": "close"}), "live_chart", f"{symbol} live", height=220 if compact else 280,
              seconds=True, fit_key=f"{symbol} {minutes}")
 
@@ -999,7 +1098,9 @@ def board():
         cols = st.columns(widths + ([12 - sum(widths)] if sum(widths) < 12 else []))
         for col, it in zip(cols, row):
             with col.container(border=True, key=f"widget_{it['id']}"):  # key: the dot background styles these boxes
-                st.markdown(f"**{WIDGETS[it['id']]}**")
+                # the title, with an "i" icon explaining the widget (the price chart's also carries the line tips)
+                extra = f' data-lines="{html.escape(json.dumps(LINE_TIPS))}"' if it["id"] == "price" else ""
+                st.html(f'<div class="w-title"{extra}>{html.escape(WIDGETS[it["id"]])}{info_icon(WIDGET_TIPS[it["id"]])}</div>')
                 RENDER[it["id"]](c, SIZES[it["size"]])
 
 

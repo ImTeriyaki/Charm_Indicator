@@ -14,6 +14,7 @@ Files:
 - `markettimer.js`: the market timer under the menu bar (React Bits' Counter digits; holiday list at the top)
 - `themeswitch.js`: the sun/moon light-dark switch in the menu bar
 - `cursor.js`: the stardust cursor, an orange twinkling star with a trail of sparkles in place of the mouse arrow (mouse and trackpad only; the charts and search box keep the normal arrow)
+- `infotips.js`: the little "i" icons on widget titles, number tiles and chart-line buttons. Hover one (tap on a phone) to read what that indicator means and how price tends to act at it: pulled toward it, bouncing off it or slicing through. The texts live in `app.py` (`WIDGET_TIPS`, `TIPS`, `LINE_TIPS`)
 - `lwchart/index.html`: the price and live charts (TradingView Lightweight Charts 5.3, loaded from unpkg)
 - `cardnav.js`: the menu bar at the top that jumps to each widget (React Bits' CardNav; menu items at the top); it also places the search circle in its right corner
 
