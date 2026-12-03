@@ -92,7 +92,9 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
 - The **Price chart with levels** (TradingView Lightweight Charts) opens on today's Alpaca 5-minute bars as candles (or a
   blue area under **Line**) and continues them with live trades (one point per 15 seconds), streaming new bars
   in every 2 seconds. Drag left to go back in time: older days load as you near the edge (up to about a year), and **Go to realtime** jumps back to the newest bar. Pick a range at its top: **1D** (5-minute bars), **1W** (30-minute), **3M**, **YTD** and **1Y** (daily) or **5Y**
-  (weekly); on the longer ranges live trades move the newest bar. Alpaca's free IEX history reaches back to about
+  (weekly), and a bar size in the row under it: **1m, 5m, 15m, 30m, 1h, 4h, 1D, 1W** (each range offers the sizes
+  that keep it to a few thousand bars; 1h and 4h bars start at the 9:30 open). Live trades add new bars on 30m
+  and smaller and move the newest bar on bigger ones. Alpaca's free IEX history reaches back to about
   2020, so dragging 5Y further back finds little. The orange **Auto** button (top right of the chart, on by default)
   fits the price axis to the bars in view and refits it on every range change; click it off to keep the axis where
   you drag it (remembered on this browser). Switch between **Line** and **Candles** next to the ranges; hover to see the price in the top-left
