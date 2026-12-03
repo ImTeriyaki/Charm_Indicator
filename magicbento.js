@@ -59,7 +59,10 @@
     font-size: 11.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
     background: rgba(24, 24, 27, 0.92); color: #f4f4f5; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
-  .mb-spark[data-scrub] .mb-scrub { opacity: 1; }`;
+  .mb-spark[data-scrub] .mb-scrub { opacity: 1; }
+  /* the chart draws in from left to right, like MagicBento's chart line */
+  .mb-spark img { animation: mb-reveal 1100ms cubic-bezier(0.65, 0, 0.35, 1) 220ms both; }
+  @keyframes mb-reveal { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px 0 -4px 0); } }`;
   document.head.appendChild(style);
 
   // give each new card its two layers and its spring-in, staggered left to right

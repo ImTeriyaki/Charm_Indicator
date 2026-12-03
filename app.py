@@ -192,6 +192,26 @@ def pack(items):
         yield row
 
 
+# home title in React Bits' GradientText style: an orange gradient that drifts across the letters, with a soft glow
+TITLE_HTML = """<style>
+.gradient-text { position: relative; display: inline-flex; align-items: center; justify-content: center; max-width: 100%;
+  isolation: isolate; --gt-glow: 0.55;
+  --gt-gradient: linear-gradient(90deg, #ff5f00, #ffb347, #fff1dc, #ffb347, #ff5f00); }
+.gradient-text__inner { position: relative; display: inline-block; }
+.gradient-text__content, .gradient-text__glow {
+  background-image: var(--gt-gradient); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; animation: gt-move 8s ease-in-out infinite alternate; }
+.gradient-text__content { display: inline-block; }
+.gradient-text__glow { position: absolute; inset: 0; z-index: -1; filter: blur(0.3em) saturate(1.4); opacity: var(--gt-glow);
+  pointer-events: none; user-select: none; }
+@keyframes gt-move { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+.home-title { text-align: center; font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; line-height: 1.2; padding: 0.25rem 0; }
+</style>
+<div class="home-title" role="heading" aria-level="1"><span class="gradient-text"><span class="gradient-text__inner">
+<span class="gradient-text__content">Teriyaki Stock Dashboard</span>
+<span class="gradient-text__glow" aria-hidden="true">Teriyaki Stock Dashboard</span></span></span></div>"""
+
+
 # ---------- page header ----------
 # menu bar (React Bits' CardNav in plain JavaScript): builds itself inside the empty div just before its script
 with open(os.path.join(HERE, "cardnav.js"), encoding="utf-8") as f:
@@ -199,10 +219,14 @@ with open(os.path.join(HERE, "cardnav.js"), encoding="utf-8") as f:
 # market timer under it: time left until the market opens or closes (React Bits' Counter digits)
 with open(os.path.join(HERE, "markettimer.js"), encoding="utf-8") as f:
     st.html(f'<div class="market-timer-mount"></div><script>{f.read()}</script>', unsafe_allow_javascript=True)
-st_searchbox(suggest, placeholder="Search a ticker or company (e.g. Netflix) to view it",
-             key="ticker_search", debounce=300, clear_on_submit=True, submit_function=view)
-watch = load_watchlist()
 ticker = st.session_state.get("view")  # None until a stock is picked: the page opens on the home screen
+if ticker is None:
+    st.html(TITLE_HTML)  # the home title sits above the search bar
+st.html("<style>.st-key-search { width: 100%; max-width: 560px; margin: 0 auto; }</style>")  # a narrower search bar
+with st.container(key="search"):
+    st_searchbox(suggest, placeholder="Search a ticker or company (e.g. Netflix) to view it",
+                 key="ticker_search", debounce=300, clear_on_submit=True, submit_function=view)
+watch = load_watchlist()
 compact = st.session_state.get("compact", IS_PHONE)
 
 
@@ -236,13 +260,11 @@ def spark(t, prev_close):
     base = (f'<line x1="0" x2="{W}" y1="{py(prev_close):.1f}" y2="{py(prev_close):.1f}" stroke="#a1a1aa" '
             'stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" opacity="0.6"/>'
             if prev_close else "")
-    # st.html strips inline SVG, so the chart goes in as an image; its draw-in animation travels inside it
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="none">'
-           '<style>.mb-spark-line{stroke-dasharray:1;animation:d 1.1s cubic-bezier(.65,0,.35,1) .22s both}'
-           '.mb-spark-area{animation:f .7s ease .7s both}@keyframes d{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}'
-           f'@keyframes f{{from{{opacity:0}}to{{opacity:1}}}}</style>{base}'
-           f'<path class="mb-spark-area" d="{line} L{W},{H} L0,{H} Z" fill="{color}" fill-opacity="0.14"/>'
-           f'<path class="mb-spark-line" d="{line}" pathLength="1" fill="none" stroke="{color}" stroke-width="1.6" '
+    # st.html strips inline SVG, so the chart goes in as an image (magicbento.js reveals it left to right; an
+    # animation inside the image itself can stay frozen on its first frame)
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="none">{base}'
+           f'<path d="{line} L{W},{H} L0,{H} Z" fill="{color}" fill-opacity="0.14"/>'
+           f'<path d="{line}" fill="none" stroke="{color}" stroke-width="1.6" '
            'stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>')
     # the prices and times ride along for magicbento.js, which shows the price under the cursor
     times = ",".join(f"{x.hour % 12 or 12}:{x.minute:02d}" for x in b["time"])
@@ -252,33 +274,10 @@ def spark(t, prev_close):
             f'src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}"></div>')
 
 
-# home title in React Bits' GradientText style: an orange gradient that drifts across the letters, with a soft glow
-TITLE_HTML = """<style>
-.gradient-text { position: relative; display: inline-flex; align-items: center; justify-content: center; max-width: 100%;
-  isolation: isolate; --gt-glow: 0.55;
-  --gt-gradient: linear-gradient(90deg, #ff5f00, #ffb347, #fff1dc, #ffb347, #ff5f00); }
-.gradient-text__inner { position: relative; display: inline-block; }
-.gradient-text__content, .gradient-text__glow {
-  background-image: var(--gt-gradient); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; animation: gt-move 8s ease-in-out infinite alternate; }
-.gradient-text__content { display: inline-block; }
-.gradient-text__glow { position: absolute; inset: 0; z-index: -1; filter: blur(0.3em) saturate(1.4); opacity: var(--gt-glow);
-  pointer-events: none; user-select: none; }
-@keyframes gt-move { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
-.home-title { font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; line-height: 1.2; padding: 0.25rem 0; }
-</style>
-<div class="home-title" role="heading" aria-level="1"><span class="gradient-text"><span class="gradient-text__inner">
-<span class="gradient-text__content">Teriyaki Stock Dashboard</span>
-<span class="gradient-text__glow" aria-hidden="true">Teriyaki Stock Dashboard</span></span></span></div>"""
-
-
 def home():
-    """Start screen: a title and one small card per favorite (logo, name, price, today's change)."""
+    """Start screen (under the title and search bar): one small card per favorite (logo, name, price, change)."""
     # a chart's hover tooltip can outlive the chart when you come back here; hide it
     st.html("<style>#vg-tooltip-element { display: none !important; }</style>")
-    st.html(TITLE_HTML)
-    st.caption("Your favorites at a glance. Click one to open its charm, Anchor, Magnet and Flip levels. "
-               "Prices from Yahoo, delayed about 15 minutes.")
     if not watch:
         return st.info("No favorites yet. Search for a stock above, then click ☆ Favorite on its page.")
     try:
