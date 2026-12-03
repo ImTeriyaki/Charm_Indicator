@@ -16,6 +16,7 @@ import live
 
 NY = ZoneInfo("America/New_York")
 GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b6d4"
+WALL, PREV, PRE = "#a855f7", "#e5e7eb", "#fdba74"  # Call/Put Wall, yesterday's levels, pre-market levels
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 st.set_page_config(page_title="Charm Exposure", layout="wide")
@@ -58,6 +59,14 @@ def chain(provider, ticker, expiry):
 @st.cache_data(ttl=50, show_spinner=False)
 def bars(ticker):
     return data.intraday_bars(ticker)
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def day_levels(ticker):
+    try:
+        return data.day_levels(ticker)
+    except Exception:
+        return {}
 
 
 @st.cache_data(ttl=50, show_spinner=False)
@@ -126,13 +135,14 @@ WIDGETS = {
     "live": "Live price (Finnhub)",
     "price": "Price chart with levels",
     "levels": "Anchor, Magnet and Flip",
+    "sr": "Support and resistance",
     "charm": "Charm exposure by strike",
     "table": "Largest charm strikes",
     "guide": "How to read this dashboard",
 }
 SIZES = {"Small": 4, "Medium": 6, "Large": 8, "Full": 12}  # out of 12 columns per row
 DEFAULT_LAYOUT = [("summary", "Full"), ("favorites", "Small"), ("live", "Large"), ("price", "Full"),
-                  ("levels", "Full"), ("charm", "Full"), ("table", "Medium"), ("guide", "Medium")]
+                  ("levels", "Full"), ("sr", "Full"), ("charm", "Full"), ("table", "Medium"), ("guide", "Medium")]
 
 
 def load_layout():
@@ -299,13 +309,23 @@ def build():
     # Flip: price where total dealer gamma changes sign
     flip = c["flip"] = charm.gamma_flip(df, S, Te, rate, S * (1 - band / 100), S * (1 + band / 100))
     c["gex_now"] = by["gex"].sum()
+    # Walls: most call gamma at or above price (resistance), most put gamma at or below price (support)
+    g = df.groupby(["type", "strike"])["gex"].sum()
+    calls_up = g.get("call", pd.Series(dtype=float)).loc[lambda s: (s.index >= S) & (s > 0)]
+    puts_dn = g.get("put", pd.Series(dtype=float)).loc[lambda s: (s.index <= S) & (s < 0)]
+    c["call_wall"] = calls_up.idxmax() if not calls_up.empty else None
+    c["put_wall"] = puts_dn.idxmin() if not puts_dn.empty else None
 
     levels = [(S, "Price", "#6b7280"), (anchor["strike"], f"ANCHOR {anchor['strike']:g}", GOLD)]
     if magnet is not None and magnet["strike"] != anchor["strike"]:
         levels.append((magnet["strike"], f"MAGNET {magnet['strike']:g}", PINK))
     if flip is not None:
         levels.append((flip, f"FLIP {flip:,.2f}", CYAN))
-    c["key_lines"] = pd.DataFrame([lv for lv in levels if lv[2] in (GOLD, PINK, CYAN)],
+    if c["call_wall"] is not None:
+        levels.append((c["call_wall"], f"CALL WALL {c['call_wall']:g}", WALL))
+    if c["put_wall"] is not None:
+        levels.append((c["put_wall"], f"PUT WALL {c['put_wall']:g}", WALL))
+    c["key_lines"] = pd.DataFrame([lv for lv in levels if lv[2] in (GOLD, PINK, CYAN, WALL)],
                                   columns=["y", "label", "color"])
     if by["net"].max() > 0:
         k = by.loc[by["net"].idxmax(), "strike"]
@@ -381,13 +401,53 @@ def w_levels(c, width):
 
 # level lines are told apart by their color, so the toggles map names to colors
 LINE_COLORS = {"Anchor": [GOLD], "Magnet": [PINK], "Flip": [CYAN], "Charm strikes": [GREEN, RED],
-               "Opening range": ["#2563eb"], "Price": ["#6b7280"]}
+               "Opening range": ["#2563eb"], "Price": ["#6b7280"], "Call/Put walls": [WALL],
+               "Yesterday H/L/C": [PREV], "Pre-market H/L": [PRE]}
 
 
 def visible_colors():
     """Colors of the lines switched on in the price chart's toggles (all of them until it is drawn)."""
     shown = st.session_state.get("shown_lines", list(LINE_COLORS))
     return {col for name in shown for col in LINE_COLORS[name]}
+
+
+def sr_lines(dl):
+    """Chart lines for yesterday's high/low/close and the pre-market high/low (dates in the labels)."""
+    out = []
+    if "prev_high" in dl:
+        d = f"{dl['prev_day']:%m/%d}"
+        out += [(dl["prev_high"], f"{d} high {dl['prev_high']:.2f}", PREV),
+                (dl["prev_low"], f"{d} low {dl['prev_low']:.2f}", PREV),
+                (dl["prev_close"], f"{d} close {dl['prev_close']:.2f}", PREV)]
+    if "pre_high" in dl:
+        out += [(dl["pre_high"], f"Pre-mkt high {dl['pre_high']:.2f}", PRE),
+                (dl["pre_low"], f"Pre-mkt low {dl['pre_low']:.2f}", PRE)]
+    return out
+
+
+def w_sr(c, width):
+    dl = day_levels(ticker)
+    S = c.get("S") or dl.get("prev_close")
+    pct = lambda x: f"{(x / S - 1) * 100:+.2f}% from price" if S else None
+    items = []
+    if c.get("call_wall") is not None:
+        items.append(("Call Wall (resistance)", f"{c['call_wall']:g}", pct(c["call_wall"])))
+    if c.get("put_wall") is not None:
+        items.append(("Put Wall (support)", f"{c['put_wall']:g}", pct(c["put_wall"])))
+    if "prev_high" in dl:
+        d = f"{dl['prev_day']:%b %d}"
+        items += [(f"{d} high", f"{dl['prev_high']:,.2f}", pct(dl["prev_high"])),
+                  (f"{d} low", f"{dl['prev_low']:,.2f}", pct(dl["prev_low"])),
+                  (f"{d} close", f"{dl['prev_close']:,.2f}", pct(dl["prev_close"]))]
+    if "pre_high" in dl:
+        items += [("Pre-market high", f"{dl['pre_high']:,.2f}", pct(dl["pre_high"])),
+                  ("Pre-market low", f"{dl['pre_low']:,.2f}", pct(dl["pre_low"]))]
+    if not items:
+        return st.caption("No support or resistance levels yet. Yahoo had no recent bars and there is no option data.")
+    metric_grid(items, width, "sr")
+    st.caption("Levels where price often reacts, not where it must. Walls come from option open interest (need option "
+               "data); yesterday's and pre-market levels come from Yahoo 5-minute bars. Above price = resistance, "
+               "below = support. Purple = walls, white = yesterday, orange = pre-market on the price chart.")
 
 
 def charm_chart(c, key):
@@ -485,6 +545,7 @@ def price_panel(c, width):
     if not orb.empty:
         levels += [(orb["high"].max(), f"OR high {orb['high'].max():.2f}", "#2563eb"),
                    (orb["low"].min(), f"OR low {orb['low'].min():.2f}", "#2563eb")]
+    levels += sr_lines(day_levels(ticker))
     X = alt.X("t:T", title=None, axis=alt.Axis(format="%H:%M"))
     Y = alt.Y("close:Q", title="Price", scale=alt.Scale(zero=False))
     hover = alt.selection_point(nearest=True, on="pointerover", fields=["t"], empty=False, clear="pointerout")
@@ -532,7 +593,8 @@ def price_panel(c, width):
     st.altair_chart(chart.resolve_scale(color="independent").properties(height=280 if compact else 380),
                     width="stretch")
     st.caption(f"New York time. {live_note} Blue = your 15-minute opening range. Gold = Anchor, pink = Magnet, "
-               "cyan = Flip, green/red = largest + and - charm strikes.")
+               "cyan = Flip, green/red = largest + and - charm strikes, purple = Call/Put Wall, white = yesterday's "
+               "high/low/close, orange = pre-market high/low.")
 
 
 def w_table(c, width):
@@ -625,7 +687,7 @@ def live_panel(token, width):
 
 
 RENDER = {"summary": w_summary, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
-          "charm": w_charm, "table": w_table, "guide": w_guide}
+          "sr": w_sr, "charm": w_charm, "table": w_table, "guide": w_guide}
 
 
 @st.fragment(run_every=dt.timedelta(minutes=every))

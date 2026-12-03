@@ -156,6 +156,38 @@ def intraday_bars(symbol):
                          "close": q.get("close", [])}).dropna()
 
 
+def day_levels(symbol):
+    """Yesterday's regular-session high, low and close and today's pre-market (4:00 to 9:30) high and low.
+
+    "Today" is the newest day in Yahoo's data, the same day the price chart shows. Pre-market is None when that day
+    had none (e.g. symbols without extended hours).
+    """
+    def get(op, _c):
+        url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
+               "?range=5d&interval=5m&includePrePost=true")
+        return json.load(op.open(url, timeout=15))["chart"]["result"][0]
+    j = _yahoo_call(get)
+    q = j["indicators"]["quote"][0]
+    t = pd.to_datetime(j.get("timestamp", []), unit="s", utc=True).tz_convert("America/New_York")
+    df = pd.DataFrame({"time": t, "high": q.get("high", []), "low": q.get("low", []),
+                       "close": q.get("close", [])}).dropna()
+    if df.empty:
+        raise DataError(f"Yahoo has no recent bars for {symbol}.")
+    df["day"], tod = df["time"].dt.date, df["time"].dt.strftime("%H:%M")
+    regular = df[(tod >= "09:30") & (tod < "16:00")]
+    today = df["day"].max()
+    past = regular[regular["day"] < today]
+    out = {"day": today}
+    if not past.empty:
+        y = past[past["day"] == past["day"].max()]
+        out.update(prev_day=y["day"].iloc[0], prev_high=y["high"].max(), prev_low=y["low"].min(),
+                   prev_close=y["close"].iloc[-1])
+    pre = df[(df["day"] == today) & (tod >= "04:00") & (tod < "09:30")]
+    if not pre.empty:
+        out.update(pre_high=pre["high"].max(), pre_low=pre["low"].min())
+    return out
+
+
 PROVIDERS = {
     "Tradytics (live, needs API key)": (tradytics_expirations, tradytics_chain),
     "Yahoo Finance (free, delayed)": (yahoo_expirations, yahoo_chain),
