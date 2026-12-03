@@ -1,4 +1,4 @@
-// Home-screen stock cards: React Bits' MagicBento card effects (https://reactbits.dev, MIT + Commons Clause), in plain
+// Home-screen stock cards and the stock page's bento tiles: React Bits' MagicBento card effects (https://reactbits.dev, MIT + Commons Clause), in plain
 // JavaScript: a spotlight that follows the cursor, a border that glows as the cursor gets near, a small tilt, a press,
 // and a staggered spring-in when the cards appear. Clicking anywhere on a card opens its dashboard.
 // Note: Streamlit's sanitizer drops the whole script if its text contains a "<" right before a letter or "/" (a tag).
@@ -6,7 +6,8 @@
   if (window.__magicBento) return; // runs once per page, however often Streamlit reruns
   window.__magicBento = true;
 
-  const CARD = '[class*="st-key-widget_home_"]'; // the home cards (keyed in app.py)
+  // the home cards (keyed in app.py) and the stock page's bento tiles (app.py metric_grid)
+  const CARD = ':is([class*="st-key-widget_home_"], .bento-tile)';
   const GLOW = '249, 115, 22'; // orange, as r, g, b
   const NEAR = 160; // px: how far from a card its border starts to glow
   const TILT = 5; // degrees at the card's edge

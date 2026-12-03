@@ -10,7 +10,7 @@ Files:
 - `live.py`: Finnhub real-time trades websocket for the Live price widget
 - `dotfield.js`: the orange dot background (React Bits' DotField, ported to plain JavaScript; colors at the top)
 - `borderglow.js`: the orange edge glow that follows the cursor on each widget box (React Bits' BorderGlow)
-- `magicbento.js`: the home cards' spotlight, edge glow, tilt and spring-in (React Bits' MagicBento)
+- `magicbento.js`: the spotlight, edge glow, tilt and spring-in (React Bits' MagicBento) on the home cards and on the stock page's bento tiles of numbers. Status notes on the stock page are small labels under the title; hover one for the full text.
 - `markettimer.js`: the market timer under the menu bar (React Bits' Counter digits; holiday list at the top)
 - `themeswitch.js`: the sun/moon light-dark switch in the menu bar
 - `lwchart/index.html`: the price and live charts (TradingView Lightweight Charts 5.3, loaded from unpkg)

@@ -503,17 +503,56 @@ def build():
     return c
 
 
-def metric_grid(items, width, key):
-    """items: (label, value, note). More per row in wide widgets, fewer in narrow ones; two per row on phones."""
-    n = min(4 if width >= 8 else 2 if width >= 6 else 1, len(items))
-    with st.container(key=f"mgrid_{key}"):
-        for start in range(0, len(items), n):
-            for col, (label, value, note) in zip(st.columns(n), items[start:start + n]):
-                col.metric(label, value, note, delta_color="off", delta_arrow="off")
+BENTO_CSS = """<style>
+.bento { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-flow: row dense; gap: 10px; }
+.bento-tile { display: flex; flex-direction: column; gap: 4px; min-height: 84px; padding: 12px 14px; box-sizing: border-box;
+  border-radius: 14px; background: rgba(128, 128, 128, 0.08); box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.22);
+  cursor: default !important; }
+.bento-tile--wide { grid-column: span 2; }
+.bento-tile__label { font-size: 12px; opacity: 0.7; }
+.bento-tile__value { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+.bento-tile__note { margin-top: auto; font-size: 12px; opacity: 0.6; }
+</style>"""
+
+
+def metric_grid(items, width):
+    """items: (label, value, note) as a bento grid of tiles (magicbento.js adds the spotlight, edge glow and tilt).
+    The first tile spans two columns when the widget is wide enough for it."""
+    esc = lambda x: html.escape(str(x))
+    tiles = []
+    for i, (label, value, note) in enumerate(items):
+        wide = " bento-tile--wide" if i == 0 and width >= 6 and len(items) >= 3 else ""
+        tiles.append(f'<div class="bento-tile{wide}"><div class="bento-tile__label">{esc(label)}</div>'
+                     f'<div class="bento-tile__value">{esc(value)}</div>'
+                     + (f'<div class="bento-tile__note">{esc(note)}</div>' if note else "") + "</div>")
+    st.html(BENTO_CSS + '<div class="bento">' + "".join(tiles) + "</div>")
+
+
+CHIP_COLORS = {"info": "#3b82f6", "warning": "#f59e0b", "error": "#ef4444", "success": "#22c55e", "muted": "#9ca3af"}
+CHIP_CSS = """<style>
+.status-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px;
+  line-height: 18px; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: color-mix(in srgb, var(--c) 12%, transparent); cursor: default; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+</style>"""
+
+
+def chips(*items):
+    """A slim row of small status labels instead of big alert boxes. items: (kind, text) or (kind, text, tip);
+    a long text shows its first sentence, all of it on hover."""
+    out = []
+    for kind, text, *tip in items:
+        full = text.replace("**", "")
+        short = full.split(" (")[0].split(". ")[0].rstrip(".")
+        hover = tip[0] if tip else full
+        out.append(f'<span class="chip" style="--c: {CHIP_COLORS[kind]}" title="{html.escape(hover)}">'
+                   f'{html.escape(short)}{" ⓘ" if hover != short else ""}</span>')
+    st.html(CHIP_CSS + '<div class="status-strip">' + "".join(out) + "</div>")
 
 
 def no_data(c):
-    st.caption("No data to show. See the message above.")
+    st.caption("No data yet.")
 
 
 # ---------- widgets: each draws itself inside its own box ----------
@@ -524,7 +563,7 @@ def w_summary(c, width):
     metric_grid([(f"{ticker} price", f"${c['S']:,.2f}", None),
                  ("Calls: charm exposure", money(by["call"].sum()), None),
                  ("Puts: charm exposure", money(by["put"].sum()), None),
-                 ("Total (calls + puts)", money(by["net"].sum()), None)], width, "summary")
+                 ("Total (calls + puts)", money(by["net"].sum()), None)], width)
     st.caption(f"Expiration {expiry} · {c['hours']:,.1f} hours left")
 
 
@@ -547,13 +586,13 @@ def w_levels(c, width):
                None if flip is None else pct(flip)),
               ("Price vs Flip", "-" if flip is None else ("Above" if S > flip else "Below"),
                f"total gamma now {money(c['gex_now'])}")]
-    metric_grid(items, width, "levels")
+    metric_grid(items, width)
     if anchor["gex"] > 0 and c["stacked"]:
-        st.success("Strong pin at the Anchor.")
+        chips(("success", "Strong pin at the Anchor"))
     elif anchor["gex"] > 0:
-        st.info("Anchor pulls price, but weaker (charm is elsewhere).")
+        chips(("info", "Anchor pulls price, but weaker", "Charm is strongest at another strike."))
     else:
-        st.warning("Anchor pushes price away (negative gamma).")
+        chips(("warning", "Anchor pushes price away", "Negative gamma: hedging speeds moves instead of pinning."))
 
 
 # level lines are told apart by their color, so the toggles map names to colors
@@ -601,7 +640,7 @@ def w_sr(c, width):
                   ("Pre-market low", f"{dl['pre_low']:,.2f}", pct(dl["pre_low"]))]
     if not items:
         return st.caption("No support or resistance levels yet. Yahoo had no recent bars and there is no option data.")
-    metric_grid(items, width, "sr")
+    metric_grid(items, width)
 
 
 def charm_chart(c, key):
@@ -779,8 +818,8 @@ def live_feed(token):
 def w_live(c, width):
     token = os.environ.get("FINNHUB_API_KEY")
     if not token:
-        return st.info("Add a free Finnhub API key to see live trades: see step 4 in README.md, then restart "
-                       "the dashboard.")
+        return chips(("info", "Add a free Finnhub API key to see live trades",
+                      "See step 4 in README.md, then restart the dashboard."))
     live_panel(token, width)
 
 
@@ -795,7 +834,7 @@ def live_panel(token, width):
     cutoff = (dt.datetime.now(dt.timezone.utc).timestamp() - minutes * 60) * 1000
     pts = [t for t in list(feed.ticks.get(symbol, [])) if t[0] >= cutoff]
     if feed.status.startswith("error"):
-        st.error(f"Finnhub {feed.status}. Check FINNHUB_API_KEY, then restart the dashboard.")
+        chips(("error", f"Finnhub {feed.status}", "Check FINNHUB_API_KEY, then restart the dashboard."))
     if not pts:
         return st.caption(f"Waiting for {symbol} trades ({feed.status}).")
     df = pd.DataFrame(pts, columns=["ms", "price", "volume"])
@@ -804,7 +843,7 @@ def live_panel(token, width):
     last, first = df["price"].iloc[-1], df["price"].iloc[0]
     metric_grid([("Last trade", f"${last:,.2f}", f"{df['time'].iloc[-1]:%H:%M:%S} NY"),
                  (f"Change, last {minutes} min", f"{(last / first - 1) * 100:+.2f}%", f"{last - first:+,.2f}"),
-                 ("Trades", f"{len(df):,}", f"{df['volume'].sum():,.0f} shares")], width, "live")
+                 ("Trades", f"{len(df):,}", f"{df['volume'].sum():,.0f} shares")], width)
     lw_chart(per_sec.rename(columns={"price": "close"}), "live_chart", f"{symbol} live", height=220 if compact else 280,
              seconds=True, fit_key=f"{symbol} {minutes}")
 
@@ -818,19 +857,22 @@ def board():
     if st.session_state.pop("full_rerun", False):
         st.rerun()
     c = build()
+    # data status as one slim strip of small labels (full text on hover) instead of big banners
+    strip = []
     if "info" in c:
         info = c["info"]
-        if info["delayed"]:
-            st.warning(f"DELAYED DATA ({info['source']}). {info['note']}")
-        else:
-            st.success(f"LIVE DATA ({info['source']}). {info['note']}")
-        st.caption(f"Refreshed {dt.datetime.now(NY):%H:%M:%S} New York"
-                   + (f" · Tradytics calls left today: {info['calls_left_today']}" if info["calls_left_today"] else ""))
+        strip.append(("warning" if info["delayed"] else "success",
+                      f"{'Delayed' if info['delayed'] else 'Live'} · {info['source']}", info["note"]))
+        strip.append(("muted", f"Refreshed {dt.datetime.now(NY):%H:%M:%S} NY"))
+        if info["calls_left_today"]:
+            strip.append(("muted", f"Tradytics calls left: {info['calls_left_today']}"))
     if "msg" in c:
-        getattr(st, c["msg"][0])(c["msg"][1])
+        strip.append(c["msg"])
     shown = [it for it in layout if it["show"]]
     if not shown:
-        st.info("Every widget is hidden. Click **Customize layout** in the sidebar to show some.")
+        strip.append(("info", "Every widget is hidden: click Customize layout in the sidebar"))
+    if strip:
+        chips(*strip)
     for row in pack(shown):
         widths = [SIZES[it["size"]] for it in row]
         cols = st.columns(widths + ([12 - sum(widths)] if sum(widths) < 12 else []))
