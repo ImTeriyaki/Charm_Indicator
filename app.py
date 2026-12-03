@@ -45,7 +45,7 @@ st.html("""<style>
 </style>""")
 # React Bits effects ported to plain JavaScript, run in the page (not in a frame): the orange dot background and
 # the orange edge glow on the widget boxes
-for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js", "cursor.js", "countup.js"):
+for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js", "cursor.js"):
     with open(os.path.join(HERE, js), encoding="utf-8") as f:
         st.html(f"<script>{f.read()}</script>", unsafe_allow_javascript=True)
 # phones get the compact layout by default (one charm chart at a time, shorter charts); a sidebar switch overrides it
@@ -322,8 +322,7 @@ def spark(t, prev_close):
     base = (f'<line x1="0" x2="{W}" y1="{py(prev_close):.1f}" y2="{py(prev_close):.1f}" stroke="#a1a1aa" '
             'stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" opacity="0.6"/>'
             if prev_close else "")
-    # st.html strips inline SVG, so the chart goes in as an image (magicbento.js reveals it left to right; an
-    # animation inside the image itself can stay frozen on its first frame)
+    # st.html strips inline SVG, so the chart goes in as an image (no animation: it redraws on each refresh)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="none">{base}'
            f'<path d="{line} L{W},{H} L0,{H} Z" fill="{color}" fill-opacity="0.14"/>'
            f'<path d="{line}" fill="none" stroke="{color}" stroke-width="1.6" '
@@ -558,7 +557,7 @@ def metric_grid(items, width):
     tiles = []
     for i, (label, value, note) in enumerate(items):
         wide = " bento-tile--wide" if i == 0 and width >= 6 and len(items) >= 3 else ""
-        # data-key: the same tile across refreshes, so it doesn't replay its entrance and its numbers roll (countup.js)
+        # data-key: names the tile (magicbento.js)
         tiles.append(f'<div class="bento-tile{wide}" data-key="{esc(label)}"><div class="bento-tile__label">{esc(label)}</div>'
                      f'<div class="bento-tile__value">{esc(value)}</div>'
                      + (f'<div class="bento-tile__note">{esc(note)}</div>' if note else "") + "</div>")

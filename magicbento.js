@@ -1,6 +1,6 @@
 // Home-screen stock cards and the stock page's bento tiles: React Bits' MagicBento card effects (https://reactbits.dev, MIT + Commons Clause), in plain
-// JavaScript: a spotlight that follows the cursor, a border that glows as the cursor gets near, a small tilt, a press,
-// and a staggered spring-in when the cards appear. Clicking anywhere on a card opens its dashboard.
+// JavaScript: a spotlight that follows the cursor, a border that glows as the cursor gets near, a small tilt, a press.
+// No entrance or chart animations: refreshes redraw cards, and only the hover effects move. Clicking anywhere on a card opens its dashboard.
 // Note: Streamlit's sanitizer drops the whole script if its text contains a "<" right before a letter or "/" (a tag).
 (function () {
   if (window.__magicBento) return; // runs once per page, however often Streamlit reruns
@@ -30,11 +30,6 @@
       0.9966, 0.9978, 0.9988, 1); }
   }
   ${CARD}[data-mb-tilting] { transition: transform 90ms linear; }
-  ${CARD}[data-mb='wait'] { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.97); transition: none; }
-  ${CARD}[data-mb='in'] {
-    transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--mb-delay, 0ms),
-      transform 760ms var(--mb-spring) var(--mb-delay, 0ms);
-  }
   .mb-light, .mb-border { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
   .mb-light {
     z-index: -1; /* above the card's own background, below its text */
@@ -61,16 +56,11 @@
     background: rgba(24, 24, 27, 0.92); color: #f4f4f5; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
   .mb-spark[data-scrub] .mb-scrub { opacity: 1; }
-  /* the chart draws in from left to right, like MagicBento's chart line */
-  .mb-spark img { animation: mb-reveal 1100ms cubic-bezier(0.65, 0, 0.35, 1) 220ms both; }
-  @keyframes mb-reveal { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px 0 -4px 0); } }`;
+`;
   document.head.appendChild(style);
 
-  // give each new card its two layers and its spring-in, staggered left to right; a bento tile rebuilt by a refresh
-  // (same data-key) skips the spring-in, so only its numbers move
-  const seen = new Set();
+  // give each new card its two light layers
   const setup = () => {
-    let i = 0;
     document.querySelectorAll(CARD).forEach(card => {
       if (card.querySelector(':scope > .mb-light')) return;
       for (const cls of ['mb-light', 'mb-border']) {
@@ -78,12 +68,6 @@
         d.className = cls;
         card.appendChild(d);
       }
-      const key = card.dataset.key;
-      if (key && seen.has(key)) { card.dataset.mb = 'in'; return; }
-      if (key) seen.add(key);
-      card.style.setProperty('--mb-delay', `${i++ * 70}ms`);
-      card.dataset.mb = 'wait';
-      setTimeout(() => { card.dataset.mb = 'in'; }, 30);
     });
   };
   new MutationObserver(setup).observe(document.body, { childList: true, subtree: true });

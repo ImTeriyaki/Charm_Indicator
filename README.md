@@ -10,11 +10,10 @@ Files:
 - `live.py`: Alpaca real-time trades websocket (IEX feed) for the live price and the price chart, with reconnects
 - `dotfield.js`: the orange dot background (React Bits' DotField, ported to plain JavaScript; colors at the top)
 - `borderglow.js`: the orange edge glow that follows the cursor on each widget box (React Bits' BorderGlow)
-- `magicbento.js`: the spotlight, edge glow, tilt and spring-in (React Bits' MagicBento) on the home cards and on the stock page's bento tiles of numbers. Status notes on the stock page are small labels under the title; hover one for the full text.
+- `magicbento.js`: the spotlight, edge glow, tilt on hover (React Bits' MagicBento; no entrance animations) on the home cards and on the stock page's bento tiles of numbers. Status notes on the stock page are small labels under the title; hover one for the full text.
 - `markettimer.js`: the market timer under the menu bar (React Bits' Counter digits; holiday list at the top)
 - `themeswitch.js`: the sun/moon light-dark switch in the menu bar
 - `cursor.js`: the stardust cursor, an orange twinkling star with a trail of sparkles in place of the mouse arrow (mouse and trackpad only; the charts and search box keep the normal arrow)
-- `countup.js`: rolling numbers (React Bits' CountUp roll mode): when a tile's number or a home card's price changes on a refresh, its digits roll to the new value instead of the whole tile redrawing
 - `lwchart/index.html`: the price and live charts (TradingView Lightweight Charts 5.3, loaded from unpkg)
 - `cardnav.js`: the menu bar at the top that jumps to each widget (React Bits' CardNav; menu items at the top); it also places the search circle in its right corner
 
