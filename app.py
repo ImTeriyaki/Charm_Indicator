@@ -41,7 +41,7 @@ st.html("""<style>
 </style>""")
 # React Bits effects ported to plain JavaScript, run in the page (not in a frame): the orange dot background and
 # the orange edge glow on the widget boxes
-for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js"):
+for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js", "cursor.js"):
     with open(os.path.join(HERE, js), encoding="utf-8") as f:
         st.html(f"<script>{f.read()}</script>", unsafe_allow_javascript=True)
 # phones get the compact layout by default (one charm chart at a time, shorter charts); a sidebar switch overrides it
