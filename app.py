@@ -142,7 +142,7 @@ WIDGETS = {
 }
 SIZES = {"Small": 4, "Medium": 6, "Large": 8, "Full": 12}  # out of 12 columns per row
 DEFAULT_LAYOUT = [("summary", "Full"), ("favorites", "Small"), ("live", "Large"), ("price", "Full"),
-                  ("levels", "Full"), ("sr", "Full"), ("charm", "Full"), ("table", "Medium"), ("guide", "Medium")]
+                  ("levels", "Full"), ("sr", "Full"), ("charm", "Full"), ("table", "Full"), ("guide", "Full")]
 
 
 def load_layout():
@@ -641,7 +641,9 @@ def w_favorites(c, width):
 
 def w_guide(c, width):
     with st.expander("Open the guide"):
-        st.markdown(GUIDE)
+        topic = st.pills("Pick a topic", list(GUIDE), default="Start here", key="guide_topic") or "Start here"
+        with st.container(border=True):
+            st.markdown(f"#### {topic}\n{GUIDE[topic]}")
 
 
 def live_feed(token):
@@ -720,73 +722,144 @@ def board():
                 RENDER[it["id"]](c, SIZES[it["size"]])
 
 
-GUIDE = """
-**What is charm?** An option's *delta* is how much its price moves when the stock moves $1. Delta also changes
-just because time passes, even if the stock stands still. **Charm** is that change, measured here **per
-calendar day**.
+# The guide, one topic per button. Plain English first, then what to do with it, then what to watch out for.
+GUIDE = {
+    "Start here": """
+Big banks and market makers sell options to traders, then buy and sell the stock all day to protect themselves.
+That hedging nudges the price. This dashboard guesses **where** those nudges happen.
 
-**How it's calculated.** For each contract: Black-Scholes delta now, and delta with less time left (same stock
-price, same implied volatility). The difference, scaled to one day, is charm. Then
-**charm exposure = charm × open interest × 100 × stock price**, which is dollars of stock-equivalent delta.
+Picture the price as a ball rolling on a floor. The indicators describe the floor:
 
-**Sign convention: read this.** Every number is shown **from the point of view of someone who owns (is long)
-those options**.
-- **Positive (green):** as time passes, holders' options act *more long* the stock (calls going in the money, or
-  puts drifting out of the money).
-- **Negative (red):** as time passes, holders' options act *less long / more short* the stock.
+| Indicator | Line | In one sentence |
+|---|---|---|
+| **Flip** | cyan | Above it the floor is carpet (calm); below it, ice (fast moves). |
+| **Magnet** | pink | A dip in the floor: price tends to roll toward it and sit there. |
+| **Anchor** | gold | The most important strike: either a dip (Magnet) or a slippery bump (Repel). |
+| **Charm** | green/red | The clock effect: hedging that builds up as the day goes on. |
+| **Walls** | purple | Option-based resistance above price and support below. |
+| **Yesterday / pre-market** | sky blue / orange | Classic price levels many traders watch. |
 
-Whoever sold those options holds the **opposite** sign. Many traders assume market makers are the sellers and
-flip the sign to get "dealer charm". **This dashboard does not do that:** open interest only counts contracts
-that exist. It does **not** say who bought and who sold, so it can't tell whether dealers are long or short.
+**30-second routine at 9:30:**
+1. Is price **above or below the Flip**? (calm day or trending day)
+2. Is there a **Magnet, Anchor or Wall just past** your opening-range breakout level? (little room to run)
+3. Trading the afternoon? Watch **charm** and drift toward the Anchor.
 
-**Charm gets much bigger near expiration.** On 0DTE options the per-day figure is a rate: with 2 hours left, the
-real change by the close is about 2/24 of the number shown.
+Pick a topic above to learn each one.
+""",
+    "Flip": """
+**In plain English:** the price where the market's mood switches.
+- **Above the Flip = carpet.** Dealers buy dips and sell rips, so moves fizzle and bounce back and forth.
+- **Below the Flip = ice.** Dealers sell drops and buy rallies, so moves keep sliding further and faster.
 
-**Using it with a 15-minute opening-range breakout.** The price chart marks your opening range (9:30-9:45 high
-and low) and the strikes with the largest positive and negative charm. Large charm strikes show where hedging
-flows *may* concentrate as the day goes on. Use them as context for targets or obstacles, not as an entry signal.
+**What to do with it (opening-range breakout):**
+- Breakouts **below** the Flip tend to follow through. Above it, more of them stall and snap back.
+- A breakout that also **crosses** the Flip changes the floor mid-move: breaking **down through** it often speeds up;
+  breaking **up through** it often slows down.
 
-**The Anchor (gold line).** The strike with the most dealer *gamma* for this expiration. Gamma is how fast delta
-changes when price moves. Like Trade Echo, it assumes dealers are **long calls and short puts** (calls count +,
-puts count -). That's a common assumption, not something open interest proves.
-- **Magnet (+ gamma):** dealers hedge *against* moves (sell rips, buy dips), so price tends to **pin** near the
-  Anchor. Fades toward the Anchor work better; breakouts away from it often stall.
-- **Repel (- gamma):** dealers hedge *with* moves, so price can be **pushed away** or run through fast. Breakouts
-  tend to follow through.
-- **Lose the Anchor:** if price breaks through a magnet Anchor and holds, the pull can turn into a push away.
-- **Charm stacked at Anchor = Yes:** the strongest charm sits on the Anchor. That's the highest-conviction pin
-  read, especially in the afternoon. **No** means the two lenses disagree: lower conviction, tighter targets.
+**Watch out:**
+- It tells you **how** price moves, not **which way**. It's not a buy or sell signal by itself.
+- "None in range" means the whole strike range is one zone. Check *total gamma now* in the Anchor panel: positive
+  = carpet, negative = ice.
+""",
+    "Magnet": """
+**In plain English:** the strike with the most positive dealer gamma: a **dip in the floor**. Price tends to roll
+toward it and settle there, because dealers sell as price rises into it and buy as it falls into it.
 
-**The Magnet (pink line).** The strike with the most *positive* dealer gamma. Around it, dealers hedge against
-the move (sell as price rises into it, buy as it falls into it), which tends to **pull price toward it and slow it
-down there**. It uses the same dealer assumption as the Anchor. The Anchor is the *biggest* gamma of either sign.
-The Magnet is the biggest *positive* one, so it still shows when the Anchor is a Repel. When both are the same
-strike, only the gold Anchor line is drawn.
-- The pull is strongest when price is **near** the Magnet. A Magnet far from price matters less.
-- It describes a hedging *tendency*, not a promise. News and heavy volume override it.
+**What to do with it:**
+- A natural **target** or **slow-down zone**. If you break out and a Magnet sits just above, expect momentum to fade
+  there; it's a sensible place to take profit.
+- A breakout **away** from a strong Magnet is more likely to stall and drift back.
 
-**The Flip (cyan line).** The price where *total* dealer gamma changes from negative to positive. It's found by
-re-pricing every option at different stock prices (same IV and time) and finding where the total crosses zero.
-It changes **how** price moves, not **which way**:
-- **Price above the Flip (calm zone, + gamma):** dealers buy dips and sell rips, so moves are slower and tend to
-  fade back. Fading extremes works better; breakouts often stall.
-- **Price below the Flip (fast zone, - gamma):** dealers sell drops and buy rallies, so moves run further and
-  faster. Breakouts and breakdowns tend to follow through.
-- **Crossing the Flip:** a drop that falls *below* the Flip can speed up. A rally back *above* it tends to calm
-  down. It is not a reversal signal by itself.
-- "None in range" means gamma has the same sign across the whole strike range you're showing.
+**Watch out:**
+- The pull is strongest when price is **near** it. A Magnet far away matters less.
+- When it's the same strike as the Anchor, only the gold Anchor line is drawn.
+""",
+    "Anchor": """
+**In plain English:** the strike with the **biggest** dealer gamma of either sign, the most important price on the
+board. The panel tells you which kind it is:
+- **Magnet type (+ gamma):** a dip in the floor. Price tends to slow down and **stick** there.
+- **Repel type (- gamma):** a slippery bump. Once price gets there it tends to **shoot through** fast.
 
-**Anchor, Magnet and Flip with your opening-range breakout.** An ORB that breaks *toward* the Magnet (or a
-magnet Anchor) has a natural target. An ORB that breaks *away* from a strong Magnet, especially with charm stacked
-on it, is more likely to stall and drift back. A repel Anchor is friendlier to breakouts. Breakouts **below the
-Flip** tend to follow through more than breakouts **above** it.
+**What to do with it:**
+- **Charm stacked at Anchor = Yes:** the clock effect and the Anchor agree, the strongest "drift and pin there into
+  the close" read.
+- A repel Anchor is friendlier to breakouts; a magnet Anchor near your breakout level is an obstacle.
 
-**Customizing the page.** Click **Customize layout** at the top of the sidebar: tick a widget to show it, pick its width
-(Small = 1/3 of a row, Medium = 1/2, Large = 2/3, Full = whole row) and move it with the arrows. Your layout is
-saved and comes back next time.
+**Watch out:**
+- It's **not a reversal sign**. A falling stock hitting a magnet Anchor usually just slows down and stalls; it
+  doesn't automatically turn up.
+- If price breaks through a magnet Anchor and holds, the pull can turn into a push away.
+""",
+    "Charm": """
+**In plain English:** the **clock effect**. As the day passes, options lose time value, so dealers have to adjust
+their hedges even if the price doesn't move. That pressure is weak in the morning and **strongest in the afternoon**,
+especially on options expiring today.
 
-**Limits.** Black-Scholes with no dividends. Open interest is from yesterday's close. Yahoo data is delayed about
-15 minutes. This is an educational tool, not financial advice.
-"""
+**Reading the charm chart:** each bar is a strike. **Green** = positive, **red** = negative, shown from the point of
+view of whoever **owns** the options. The tallest bars are where the afternoon hedging pressure is biggest.
+
+**What to do with it:**
+- Afternoon trades: price often **drifts toward** the big charm strikes and the Anchor into the close.
+- Morning ORB trades: charm matters less; focus on the Flip, Magnet and Walls.
+
+**Watch out:**
+- Open interest doesn't say who bought and who sold, so the dashboard doesn't flip the sign to a "dealer view".
+- On 0DTE the number is a per-day **rate**: with 2 hours left, the real change by the close is about 2/24 of it.
+""",
+    "Call & Put Walls": """
+**In plain English:**
+- **Call Wall (resistance):** the strike **above** price with the most call gamma. Dealer hedging tends to sell into
+  rallies there.
+- **Put Wall (support):** the strike **below** price with the most put gamma. Dealer hedging tends to buy dips there.
+
+**What to do with it:**
+- Between the two walls is where price usually spends the day. Breakouts toward a wall have a natural target.
+- A breakout that starts **just under the Call Wall** has little room to run.
+- A clean break **through** a wall can open up a bigger move.
+
+**Watch out:** they need open interest. Overnight, Yahoo empties it for today's expiration, so walls show up after the
+open (or pick **Next expiration**).
+""",
+    "Yesterday & pre-market": """
+**In plain English:** classic price levels lots of traders watch, so price often reacts there.
+- **Yesterday's high / low / close** (sky blue): the most-watched day-trading levels.
+- **Pre-market high / low** (orange): the range traded from 4:00 to 9:30 a.m.
+
+**What to do with it:**
+- Above price = possible **resistance**, below = possible **support**.
+- An opening-range breakout that runs straight into yesterday's high or the pre-market high often pauses there.
+- Breaking **and holding** above yesterday's high is a common sign of strength.
+
+**Watch out:** before 9:30 the chart still shows yesterday's session, so each line is labeled with its date.
+""",
+    "Opening range": """
+**In plain English:** the high and low of the first 15 minutes (9:30 to 9:45), the blue dashed lines. Your trigger is
+price **breaking out** of that box.
+
+**How the other indicators help:**
+- **Flip** says how far it might run: below the Flip (ice) runs further; above it (carpet) fizzles more.
+- **Magnet, Anchor, Walls, yesterday's levels** say where it might stop: a natural target, or an obstacle if one is
+  just past the breakout.
+
+**In one line:** the opening range tells you **when** to get in; the other levels tell you **how far** it might go.
+""",
+    "Chart controls": """
+- **Hover** anywhere on the price chart to see the price at that time (candles show open, high, low and close).
+- **Line / Candles** switches the chart style. Candles are 5-minute bars, green up and red down.
+- **Zoom:** scroll or pinch over the chart. **Drag** to move around. **Double-click** to reset.
+- **Line buttons** above the chart hide or show each indicator line (on the charm chart too). Highlighted = shown.
+- **Customize layout** (sidebar): show or hide widgets, move them and set their width. Your layout is saved.
+- **Data source** (sidebar): Yahoo is free and about 15 minutes delayed; Tradytics is live but uses your 50
+  calls a day.
+""",
+    "Limits": """
+- **Open interest is yesterday's.** It's published once a day, so new same-day trades (huge on 0DTE) don't show.
+- **Who's on which side is a guess.** Gamma assumes dealers are long calls and short puts. If that's wrong at a
+  strike, a Magnet could act like a Repel.
+- **Math:** Black-Scholes with no dividends. Yahoo data is about 15 minutes delayed.
+- **These are tendencies, like a weather forecast.** News or a big order can blow through any level.
+- This is an educational tool, **not financial advice**. Watch it for a few weeks before trading off it.
+""",
+}
 
 board()
