@@ -145,7 +145,7 @@ def suggest(term):
 WIDGETS = {
     "summary": "Price and charm totals",
     "favorites": "Favorites",
-    "live": "Live price (Finnhub)",
+    "live": "Live price (Alpaca)",
     "price": "Price chart with levels",
     "levels": "Anchor, Magnet and Flip",
     "sr": "Support and resistance",
@@ -292,7 +292,7 @@ def logo(symbol):
 
 def spark(t, prev_close):
     """Today's 5-minute closes as a small SVG line (MagicBento's chart style), green if up, red if down, with a
-    dotted line at yesterday's close. Empty when Yahoo has no bars."""
+    dotted line at yesterday's close. Empty when Alpaca has no bars."""
     try:
         b = bars(t)
     except Exception:
@@ -330,9 +330,11 @@ def home():
     if not watch:
         return st.info("No favorites yet. Search for a stock above, then click ☆ Favorite on its page.")
     try:
-        snap = snapshots(tuple(watch))
-    except Exception:
+        with st.spinner("Loading prices..."):
+            snap = snapshots(tuple(watch))
+    except data.DataError as e:
         snap = {}
+        st.caption(f"Prices unavailable: {e}")
     per_row = 2 if compact else 3
     for start in range(0, len(watch), per_row):
         for col, t in zip(st.columns(per_row), watch[start:start + per_row]):
@@ -646,7 +648,7 @@ def w_sr(c, width):
         items += [("Pre-market high", f"{dl['pre_high']:,.2f}", pct(dl["pre_high"])),
                   ("Pre-market low", f"{dl['pre_low']:,.2f}", pct(dl["pre_low"]))]
     if not items:
-        return st.caption("No support or resistance levels yet. Yahoo had no recent bars and there is no option data.")
+        return st.caption("No support or resistance levels yet. Alpaca had no recent bars and there is no option data.")
     metric_grid(items, width)
 
 
@@ -720,10 +722,12 @@ def price_panel(c, width):
     days_key = f"px_days_{ticker}"
     days = st.session_state.get(days_key, 5)  # sessions of history; scrolling left adds 5 more
     try:
-        px = bars(ticker, days)  # Yahoo 5-minute bars, about 15 minutes delayed, cached 50 s
-    except Exception:
+        with st.spinner("Loading prices..."):  # shows only while Alpaca answers (bars are cached 50 s)
+            px = bars(ticker, days)  # Alpaca 5-minute bars (free IEX feed: real time)
+    except data.DataError as e:
+        chips(("error", str(e)))
         px = pd.DataFrame()
-    if px.empty:  # e.g. symbols Yahoo doesn't carry: the chart shows live trades only
+    if px.empty:  # e.g. no keys or a symbol Alpaca doesn't carry: the chart shows live trades only
         px = pd.DataFrame({"time": pd.Series(dtype="datetime64[ns]"), "open": [], "high": [], "low": [], "close": []})
     else:  # keep New York wall time; charts convert time-zone-aware times to the PC's zone
         px = px.assign(time=px["time"].dt.tz_localize(None))
@@ -736,11 +740,11 @@ def price_panel(c, width):
     lines = [history[["time", "close"]]]
     candles = [history]
 
-    # live part: Finnhub trades after the last Yahoo bar, one point per 15 seconds (or 5-minute candles)
-    token = os.environ.get("FINNHUB_API_KEY")
-    if token:
-        feed = live_feed(token)
-        symbol = ticker.replace("-", ".")
+    # live part: Alpaca stream trades after the last bar, one point per 15 seconds (or 5-minute candles)
+    keys = data.alpaca_keys()
+    if keys:
+        feed = live_feed(keys)
+        symbol = data.alpaca_symbol(ticker)
         feed.watch(symbol)
         ticks = pd.DataFrame(list(feed.ticks.get(symbol, [])), columns=["ms", "close", "volume"])
         if not ticks.empty:
@@ -749,10 +753,10 @@ def price_panel(c, width):
                 ticks = ticks[(ticks["time"].dt.date == day) & (ticks["time"] > px["time"].max())]
             live = ticks.set_index("time")["close"].resample("15s").last().dropna().reset_index()
             if not live.empty:
-                if not px.empty:  # start the live line at the last Yahoo bar so the two connect
+                if not px.empty:  # start the live line at the last bar so the two connect
                     live = pd.concat([px[["time", "close"]].tail(1), live])
                 lines.append(live)
-            # candles: Yahoo times are bar starts, so live candles begin where the last Yahoo bar ends
+            # candles: bar times are bar starts, so live candles begin where the last Yahoo bar ends
             if not px.empty:
                 ticks = ticks[ticks["time"] >= px["time"].max() + pd.Timedelta(minutes=5)]
             ohlc = ticks.set_index("time")["close"].resample("5min").ohlc().dropna().reset_index()
@@ -777,8 +781,8 @@ def price_panel(c, width):
         older = lw_chart(cd, "px_chart", ticker, "candles", levels, height, fit_key=f"{ticker} candles", history=True)
     else:
         older = lw_chart(data_, "px_chart", ticker, "area", levels, height, fit_key=f"{ticker} line", history=True)
-    if older and days < 60:  # shortcut: Yahoo keeps only 60 days of 5-minute bars, so history stops there
-        st.session_state[days_key] = min(60, days + 5)
+    if older and days < 250:  # shortcut: stops at about a year, since each step reloads every bar shown
+        st.session_state[days_key] = min(250, days + 5)
         st.rerun(scope="fragment")
 
 
@@ -801,9 +805,9 @@ def w_favorites(c, width):
                                 label_visibility="collapsed") or "% change"
     try:
         q = quotes(tuple(watch))
-    except Exception:
+    except data.DataError as e:
         q = {}
-        st.caption("Prices unavailable right now.")
+        st.caption(f"Prices unavailable: {e}")
     # fixed height scrolls once the list is longer than about 8 tickers
     with st.container(height=380 if len(watch) > 8 else "content", border=False, key="fav_list"):
         for t in watch:
@@ -829,22 +833,22 @@ def w_guide(c, width):
             st.markdown(f"#### {topic}\n{GUIDE[topic]}")
 
 
-def live_feed(token):
-    return live.get_feed(token)  # one websocket per server, shared by every open page
+def live_feed(keys):
+    return live.get_feed(keys)  # one Alpaca websocket per server, shared by every open page
 
 
 def w_live(c, width):
-    token = os.environ.get("FINNHUB_API_KEY")
-    if not token:
-        return chips(("info", "Add a free Finnhub API key to see live trades",
+    keys = data.alpaca_keys()
+    if not keys:
+        return chips(("info", "Add free Alpaca API keys to see live trades",
                       "See step 4 in README.md, then restart the dashboard."))
-    live_panel(token, width)
+    live_panel(keys, width)
 
 
-@st.fragment(run_every=2)  # redraws only this widget every 2 seconds
-def live_panel(token, width):
-    feed = live_feed(token)
-    symbol = ticker.replace("-", ".")  # Finnhub writes BRK.B where Yahoo writes BRK-B
+@st.fragment(run_every=2)  # redraws this widget every 2 seconds from trades already streamed in (no API calls)
+def live_panel(keys, width):
+    feed = live_feed(keys)
+    symbol = data.alpaca_symbol(ticker)
     feed.watch(symbol)
     minutes = {"5 min": 5, "15 min": 15, "60 min": 60}[
         st.segmented_control("Window", ["5 min", "15 min", "60 min"], default="15 min", key="live_win",
@@ -852,7 +856,8 @@ def live_panel(token, width):
     cutoff = (dt.datetime.now(dt.timezone.utc).timestamp() - minutes * 60) * 1000
     pts = [t for t in list(feed.ticks.get(symbol, [])) if t[0] >= cutoff]
     if feed.status.startswith("error"):
-        chips(("error", f"Finnhub {feed.status}", "Check FINNHUB_API_KEY, then restart the dashboard."))
+        chips(("error", f"Alpaca {feed.status}",
+               "Check APCA_API_KEY_ID and APCA_API_SECRET_KEY, then restart the dashboard. It reconnects by itself."))
     if not pts:
         return st.caption(f"Waiting for {symbol} trades ({feed.status}).")
     df = pd.DataFrame(pts, columns=["ms", "price", "volume"])

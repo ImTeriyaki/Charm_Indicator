@@ -6,8 +6,8 @@ your 15-minute opening range. Educational tool, not financial advice.
 Files:
 - `app.py`: the dashboard
 - `charm.py`: Black-Scholes delta and charm math (`python charm.py` runs its self-check)
-- `data.py`: data sources (Tradytics, Yahoo)
-- `live.py`: Finnhub real-time trades websocket for the Live price widget
+- `data.py`: data sources (Alpaca for stock prices; Tradytics or Yahoo for option chains; Yahoo for ticker search)
+- `live.py`: Alpaca real-time trades websocket (IEX feed) for the live price and the price chart, with reconnects
 - `dotfield.js`: the orange dot background (React Bits' DotField, ported to plain JavaScript; colors at the top)
 - `borderglow.js`: the orange edge glow that follows the cursor on each widget box (React Bits' BorderGlow)
 - `magicbento.js`: the spotlight, edge glow, tilt and spring-in (React Bits' MagicBento) on the home cards and on the stock page's bento tiles of numbers. Status notes on the stock page are small labels under the title; hover one for the full text.
@@ -21,12 +21,15 @@ Files:
 | Source | Cost | Speed | Key |
 |---|---|---|---|
 | Tradytics | Free: 50 calls/day. Plus: $39/mo, 1,000/day. Pro: $69/mo | Live, refreshed about every 30 s | `TRADYTICS_API_KEY` |
-| Yahoo Finance | Free | Delayed about 15 min (labeled DELAYED) | none |
-| Finnhub (Live price widget) | Free plan includes the US-stock trades websocket | Real time, trade by trade | `FINNHUB_API_KEY` |
+| Alpaca (stock prices, charts, live trades) | Free Basic plan: IEX feed, 200 requests/min, 30 streamed symbols | Real time (IEX exchange only) | `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY` |
+| Yahoo Finance (option chains, ticker search) | Free | Delayed about 15 min (labeled DELAYED) | none |
+| Finnhub (company logos) | Free | n/a | `FINNHUB_API_KEY` |
 
 Each refresh uses 1 Tradytics call, plus 1 per hour to list expirations. A full session at a 5-minute refresh is
 about 80 calls, more than the Free plan's 50 a day. At a 1-minute refresh it's about 400, which needs Plus.
-Open interest is updated once a day, whichever source you use. The price chart uses Yahoo 5-minute bars, extended with live Finnhub trades when a Finnhub key is set.
+Open interest is updated once a day, whichever source you use. Stock prices come from Alpaca: 5-minute bars for the charts and snapshots for the home cards and favorites, extended
+with live trades from Alpaca's websocket. The free IEX feed shows trades on the IEX exchange only, so prices are real
+time but volume is a small share of the market; with a paid plan set `ALPACA_FEED` to `sip` for every exchange.
 
 ## Run it on Windows
 
@@ -44,12 +47,20 @@ Open interest is updated once a day, whichever source you use. The price chart u
    ```powershell
    setx TRADYTICS_API_KEY "paste-your-key-here"
    ```
-   For the **Live price** widget: sign up free at finnhub.io, copy the API key from your dashboard there, and
-   save it the same way:
+   For **stock prices, charts and live trades** (required): sign up free at alpaca.markets, open the paper trading
+   dashboard, generate an API key, and save the key ID and secret the same way:
+   ```powershell
+   setx APCA_API_KEY_ID "paste-your-key-id-here"
+   ```
+   ```powershell
+   setx APCA_API_SECRET_KEY "paste-your-secret-here"
+   ```
+   For **company logos** (optional): sign up free at finnhub.io and save its key:
    ```powershell
    setx FINNHUB_API_KEY "paste-your-key-here"
    ```
-   Keep keys out of files you share or upload. On Streamlit Cloud, put both in the app's **Secrets** instead.
+   Keep keys out of files you share or upload; the dashboard only uses them on the server. On Streamlit Cloud, put
+   them in the app's **Secrets** instead, for example `APCA_API_KEY_ID = "..."` on its own line.
 5. Start the dashboard:
    ```powershell
    python -m streamlit run app.py --server.address localhost
@@ -63,23 +74,22 @@ Open interest is updated once a day, whichever source you use. The price chart u
   dot is green when open, amber in pre-market (4:00 to 9:30 a.m.) and gray when closed. Add 2028's dates to the lists
   at the top of `markettimer.js` when NYSE publishes them.
 - The page opens on a **home screen** titled Teriyaki Stock Dashboard (React Bits' GradientText style): one small card per favorite with its logo, name, price, today's change
-  and a small chart of today's price (green if up on the day, red if down; dotted line = yesterday's close; hover it to see the price at each 5-minute mark; Yahoo, delayed). Click a card (or its **Open dashboard** button) to view that stock; **← Home** next to the title, or the
+  and a small chart of today's price (green if up on the day, red if down; dotted line = yesterday's close; hover it to see the price at each 5-minute mark; Alpaca). Click a card (or its **Open dashboard** button) to view that stock; **← Home** next to the title, or the
   Teriyaki Stock Dashboard logo in the menu bar, goes back. Logos come from Finnhub (needs the key); funds get a lettered badge.
 - Flip the **sun/moon switch** in the menu bar for the light or dark theme (the page reloads in the new theme and
   stays on the stock you had open). A stock's page has its own address (`?s=NVDA`), so you can bookmark it.
 - Hover or click the orange **search circle** in the menu bar's right corner (it opens into a search box), then type a ticker or
   company name ("netf" already suggests NFLX · Netflix) and click
   a suggestion to view it. Click **☆ Favorite** next to the title to save it; click **★ Favorited** to unsave it.
-- The **Favorites** widget lists your favorites with today's % change or price (toggle at its top; Yahoo,
-  delayed about 15 min). Click one to view it, or its **★** to remove it. Past 8 favorites it scrolls.
-- The **Live price (Finnhub)** widget charts real-time trades for the ticker you're viewing, one point per
-  second, over the last 5, 15 or 60 minutes. It starts empty and fills from when you open it. Stocks only trade
-  9:30 a.m. to 4 p.m. New York; outside those hours you can watch a 24/7 symbol such as `BINANCE:BTCUSDT`.
-  Finnhub's free plan allows one live connection per key, so your PC and Streamlit Cloud copies may clash.
-- The **Price chart with levels** (TradingView Lightweight Charts) opens on today's Yahoo 5-minute bars (delayed) as a
-  blue area and, with a Finnhub key, continues them with live trades (one point per 15 seconds), streaming new bars
-  in every 2 seconds. Drag left to go back in time: older days load as you near the edge (up to 60 days, Yahoo's
-  limit for 5-minute bars), and **Go to realtime** jumps back to the newest bar. Switch between **Line** and **Candles** (5-minute) at its top; hover to see the price in the top-left
+- The **Favorites** widget lists your favorites with today's % change or price (toggle at its top; Alpaca). Click one to view it, or its **★** to remove it. Past 8 favorites it scrolls.
+- The **Live price (Alpaca)** widget charts real-time trades for the ticker you're viewing, one point per
+  second, over the last 5, 15 or 60 minutes. It starts empty and fills from when you open it. The server keeps one
+  websocket open and reconnects by itself (waiting longer after each failure, up to a minute). Alpaca allows one live
+  connection per account, so running the dashboard on your PC and on Streamlit Cloud with the same keys clashes;
+  the widget says so when it happens.
+- The **Price chart with levels** (TradingView Lightweight Charts) opens on today's Alpaca 5-minute bars as a
+  blue area and continues them with live trades (one point per 15 seconds), streaming new bars
+  in every 2 seconds. Drag left to go back in time: older days load as you near the edge (up to about a year), and **Go to realtime** jumps back to the newest bar. Switch between **Line** and **Candles** (5-minute) at its top; hover to see the price in the top-left
   corner and the time on the bottom axis. Scroll (or pinch) to zoom and drag to move around; each level line is
   labeled on the right with its price. The **Live price** chart works the same way.
 - Click **Customize layout** at the top of the sidebar to show or hide widgets, move them up or down, and set
@@ -95,7 +105,7 @@ Open interest is updated once a day, whichever source you use. The price chart u
   Call/Put walls, Yesterday H/L/C or Pre-market H/L to hide or show that line on the price and charm charts.
 - **Support and resistance** widget: the Call Wall (most call gamma at or above price) and Put Wall (most put gamma
   at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low from
-  Yahoo. Above price = resistance, below = support.
+  Alpaca. Above price = resistance, below = support.
 - It refreshes on its own every 1 to 5 minutes (slider). Data is cached for 50 seconds.
 - The **How to read this dashboard** guide is hidden by default; turn it on in **Customize layout**, then open it and click a topic (Start here, Flip, Magnet,
   Anchor, Charm, Walls, yesterday and pre-market levels, opening range, chart controls, limits) to read about it.

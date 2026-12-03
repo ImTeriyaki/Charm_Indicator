@@ -1,4 +1,5 @@
-"""Option-chain sources. Each chain function returns (DataFrame[type, strike, iv, oi], info dict)."""
+"""Data sources. Option chains (Tradytics or Yahoo) return (DataFrame[type, strike, iv, oi], info dict); stock
+prices, bars and snapshots come from Alpaca."""
 import datetime as dt
 import http.cookiejar
 import json
@@ -134,28 +135,6 @@ def search_symbols(query, limit=5):
     return hits[:limit]
 
 
-def quotes(symbols):
-    """{symbol: (price, % change vs previous close)} for many tickers in one Yahoo request (delayed)."""
-    def get(op, crumb):
-        url = ("https://query1.finance.yahoo.com/v7/finance/quote?crumb=" + crumb + "&symbols="
-               + urllib.parse.quote(",".join(symbols)))
-        return json.load(op.open(url, timeout=10))["quoteResponse"]["result"]
-    return {q["symbol"]: (q.get("regularMarketPrice"), q.get("regularMarketChangePercent"))
-            for q in _yahoo_call(get)}
-
-
-def snapshots(symbols):
-    """{symbol: {name, price, change, pct}} for the home screen, one Yahoo request (delayed)."""
-    def get(op, crumb):
-        url = ("https://query1.finance.yahoo.com/v7/finance/quote?crumb=" + crumb + "&symbols="
-               + urllib.parse.quote(",".join(symbols)))
-        return json.load(op.open(url, timeout=10))["quoteResponse"]["result"]
-    return {q["symbol"]: {"name": q.get("shortName") or q.get("longName") or q["symbol"],
-                          "price": q.get("regularMarketPrice"), "change": q.get("regularMarketChange"),
-                          "pct": q.get("regularMarketChangePercent")}
-            for q in _yahoo_call(get)}
-
-
 def logo_url(symbol, token):
     """The company's logo image URL from Finnhub's company profile, or None (ETFs and indexes have none)."""
     url = (f"https://finnhub.io/api/v1/stock/profile2?symbol={urllib.parse.quote(symbol)}"
@@ -167,35 +146,83 @@ def logo_url(symbol, token):
         return None
 
 
+# ---------- Alpaca market data (docs: https://docs.alpaca.markets/docs/market-data) ----------
+# Stock prices, bars and snapshots. The free plan's IEX feed is real time; set ALPACA_FEED=sip with a paid plan.
+# The keys stay on the server (environment variables, or Streamlit Cloud Secrets) and are only sent to Alpaca.
+ALPACA_DATA = "https://data.alpaca.markets/v2/stocks/"
+ALPACA_FEED = os.environ.get("ALPACA_FEED", "iex")
+NY = "America/New_York"
+
+
+def alpaca_keys():
+    """(key id, secret) from APCA_API_KEY_ID and APCA_API_SECRET_KEY, or None when either is missing."""
+    k, s = os.environ.get("APCA_API_KEY_ID"), os.environ.get("APCA_API_SECRET_KEY")
+    return (k, s) if k and s else None
+
+
+def alpaca_symbol(symbol):
+    return symbol.replace("-", ".")  # Alpaca writes BRK.B where Yahoo's search writes BRK-B
+
+
+def _alpaca(url, **params):
+    keys = alpaca_keys()
+    if not keys:
+        raise DataError("Alpaca keys are not set (APCA_API_KEY_ID and APCA_API_SECRET_KEY). See README.md.")
+    req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params),
+                                 headers={"APCA-API-KEY-ID": keys[0], "APCA-API-SECRET-KEY": keys[1]})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        raise DataError({401: "Alpaca refused the API keys.",
+                         403: "Your Alpaca plan does not cover this data (the free plan is the IEX feed).",
+                         429: "Alpaca's rate limit was hit (200 requests a minute on the free plan); retrying soon.",
+                         }.get(e.code, f"Alpaca answered HTTP {e.code}.")) from None
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        raise DataError(f"Alpaca request failed: {e}") from None
+
+
+def _bars_since(symbol, start, timeframe="5Min"):
+    """Every bar from `start` (a date) to now, all sessions, New York time; follows next_page_token."""
+    sym, rows, token = alpaca_symbol(symbol), [], None
+    while True:
+        params = dict(symbols=sym, timeframe=timeframe, start=start.isoformat(), limit=10000,
+                      feed=ALPACA_FEED, adjustment="split")
+        if token:
+            params["page_token"] = token
+        j = _alpaca(ALPACA_DATA + "bars", **params)
+        rows += (j.get("bars") or {}).get(sym, [])
+        token = j.get("next_page_token")
+        if not token:
+            break
+    df = pd.DataFrame(rows, columns=["t", "o", "h", "l", "c"])
+    return pd.DataFrame({"time": pd.to_datetime(df["t"], utc=True).dt.tz_convert(NY), "open": df["o"],
+                         "high": df["h"], "low": df["l"], "close": df["c"]}).dropna()
+
+
+def _sessions_ago(days):
+    """A start date safely before the last `days` trading sessions (weekends and holidays included)."""
+    return pd.Timestamp.now(tz=NY).date() - dt.timedelta(days=days * 7 // 5 + 5)
+
+
 def intraday_bars(symbol, days=1):
-    """The last `days` sessions of 5-minute bars from Yahoo (it keeps 60 days), regular hours, New York time."""
-    def get(op, _c):
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={days}d&interval=5m"
-        return json.load(op.open(url, timeout=15))["chart"]["result"][0]
-    j = _yahoo_call(get)
-    q = j["indicators"]["quote"][0]
-    t = pd.to_datetime(j.get("timestamp", []), unit="s", utc=True).tz_convert("America/New_York")
-    return pd.DataFrame({"time": t, "open": q.get("open", []), "high": q.get("high", []), "low": q.get("low", []),
-                         "close": q.get("close", [])}).dropna()
+    """The last `days` sessions of 5-minute bars from Alpaca, regular hours (9:30 to 16:00), New York time."""
+    df = _bars_since(symbol, _sessions_ago(days))
+    tod = df["time"].dt.strftime("%H:%M")
+    df = df[(tod >= "09:30") & (tod < "16:00")]
+    keep = sorted(df["time"].dt.date.unique())[-days:]
+    return df[df["time"].dt.date.isin(keep)].reset_index(drop=True)
 
 
 def day_levels(symbol):
     """Yesterday's regular-session high, low and close and today's pre-market (4:00 to 9:30) high and low.
 
-    "Today" is the newest day in Yahoo's data, the same day the price chart shows. Pre-market is None when that day
-    had none (e.g. symbols without extended hours).
+    "Today" is the newest day in Alpaca's bars, the same day the price chart shows. Pre-market is None when that day
+    had none (the free IEX feed sees fewer early trades).
     """
-    def get(op, _c):
-        url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
-               "?range=5d&interval=5m&includePrePost=true")
-        return json.load(op.open(url, timeout=15))["chart"]["result"][0]
-    j = _yahoo_call(get)
-    q = j["indicators"]["quote"][0]
-    t = pd.to_datetime(j.get("timestamp", []), unit="s", utc=True).tz_convert("America/New_York")
-    df = pd.DataFrame({"time": t, "high": q.get("high", []), "low": q.get("low", []),
-                       "close": q.get("close", [])}).dropna()
+    df = _bars_since(symbol, _sessions_ago(3))
     if df.empty:
-        raise DataError(f"Yahoo has no recent bars for {symbol}.")
+        raise DataError(f"Alpaca has no recent bars for {symbol}.")
     df["day"], tod = df["time"].dt.date, df["time"].dt.strftime("%H:%M")
     regular = df[(tod >= "09:30") & (tod < "16:00")]
     today = df["day"].max()
@@ -209,6 +236,41 @@ def day_levels(symbol):
     if not pre.empty:
         out.update(pre_high=pre["high"].max(), pre_low=pre["low"].min())
     return out
+
+
+def snapshots(symbols):
+    """{symbol: {name, price, change, pct}} for the home screen: one Alpaca snapshot request, plus each name once."""
+    j = _alpaca(ALPACA_DATA + "snapshots", symbols=",".join(alpaca_symbol(s) for s in symbols), feed=ALPACA_FEED)
+    out = {}
+    for s in symbols:
+        snap = j.get(alpaca_symbol(s)) or {}
+        price = (snap.get("latestTrade") or {}).get("p")
+        prev = (snap.get("prevDailyBar") or {}).get("c")
+        change = price - prev if price is not None and prev else None
+        out[s] = {"name": asset_name(s), "price": price, "change": change,
+                  "pct": change / prev * 100 if change is not None else None}
+    return out
+
+
+def quotes(symbols):
+    """{symbol: (price, % change vs previous close)} from one Alpaca snapshot request."""
+    return {s: (q["price"], q["pct"]) for s, q in snapshots(symbols).items()}
+
+
+_NAMES = {}
+
+
+def asset_name(symbol):
+    """The company's name from Alpaca's assets endpoint (Trading API; paper keys work on paper-api), else the symbol."""
+    if symbol not in _NAMES:
+        _NAMES[symbol] = symbol
+        for host in ("https://paper-api.alpaca.markets", "https://api.alpaca.markets"):
+            try:
+                _NAMES[symbol] = _alpaca(f"{host}/v2/assets/{urllib.parse.quote(alpaca_symbol(symbol))}")["name"]
+                break
+            except (DataError, KeyError):
+                continue
+    return _NAMES[symbol]
 
 
 PROVIDERS = {

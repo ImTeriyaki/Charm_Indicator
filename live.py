@@ -1,8 +1,11 @@
-"""Finnhub real-time trades over a websocket (docs: https://finnhub.io/docs/api/websocket-trades).
+"""Alpaca real-time trades over a websocket (docs: https://docs.alpaca.markets/docs/real-time-stock-pricing-data).
 
-One LiveFeed per dashboard server runs in a background thread. The API key stays on the server.
+One LiveFeed per dashboard server runs in a background thread and keeps recent trades in memory; the pages read
+them from there, so nothing polls Alpaca. The API keys stay on the server.
 """
+import datetime as dt
 import json
+import os
 import sys
 import threading
 import time
@@ -11,75 +14,108 @@ from collections import deque
 
 import websocket  # websocket-client
 
-# Finnhub allows one connection per key and rate-limits new ones. Streamlit re-imports this file whenever the
-# app's code changes, which would start a second connection, so the feeds live in a registry module that has no
-# file and therefore is never reloaded.
+# The free plan's IEX feed; ALPACA_FEED=sip with a paid plan.
+URL = f"wss://stream.data.alpaca.markets/v2/{os.environ.get('ALPACA_FEED', 'iex')}"
+MAX_SYMBOLS = 25  # the free plan allows 30 subscribed symbols; the oldest is dropped past this
+
+# Alpaca allows one stream connection per account on most plans. Streamlit re-imports this file whenever the app's
+# code changes, which would start a second connection, so the feeds live in a registry module that has no file and
+# therefore is never reloaded.
 _REG = sys.modules.setdefault("_charm_live_registry", types.ModuleType("_charm_live_registry"))
-if not hasattr(_REG, "feeds"):
-    _REG.feeds, _REG.lock = {}, threading.Lock()
+if not hasattr(_REG, "alpaca"):
+    _REG.alpaca, _REG.alpaca_lock = {}, threading.Lock()
+
+# Alpaca's stream error codes (docs) -> what to tell the user, and how long to wait before reconnecting
+ERRORS = {
+    402: ("Alpaca refused the API keys", 300),
+    404: ("Alpaca closed the stream: sign-in took too long", 5),
+    405: ("too many symbols for your Alpaca plan", 60),
+    406: ("Alpaca allows one live stream per account, and another one is open (the dashboard running somewhere "
+          "else with the same keys?)", 60),
+    407: ("the dashboard read the stream too slowly", 5),
+    409: ("your Alpaca plan does not include this feed (use iex on the free plan)", 300),
+}
 
 
-def get_feed(token):
-    """The one LiveFeed for this key in this server process."""
-    with _REG.lock:
-        if token not in _REG.feeds:
-            _REG.feeds[token] = LiveFeed(token)
-        return _REG.feeds[token]
+def get_feed(keys):
+    """The one LiveFeed for these (key id, secret) in this server process."""
+    with _REG.alpaca_lock:
+        if keys not in _REG.alpaca:
+            _REG.alpaca[keys] = LiveFeed(keys)
+        return _REG.alpaca[keys]
+
+
+def _ms(t):
+    """RFC-3339 UTC time with up to nanoseconds ("2024-01-02T15:04:05.123456789Z") -> epoch milliseconds."""
+    head, _, frac = t.rstrip("Z").partition(".")
+    secs = dt.datetime.fromisoformat(head).replace(tzinfo=dt.timezone.utc).timestamp()
+    return int(secs * 1000) + int((frac + "000")[:3])
 
 
 class LiveFeed:
-    def __init__(self, token):
-        self.token = token
-        self.ticks = {}   # symbol -> deque of (time in ms, price, volume)
+    def __init__(self, keys):
+        self.keys = keys
+        self.ticks = {}   # symbol -> deque of (time in ms, price, size), oldest symbol first
         self.status = "connecting"
         self.ws = None
+        self._ready = False  # signed in, so subscriptions can be sent
+        self._wait = 2       # seconds before the next reconnect; doubles up to a minute, resets once signed in
         self._lock = threading.Lock()
         threading.Thread(target=self._run, daemon=True).start()
 
     def watch(self, symbol):
-        """Start receiving trades for a symbol (kept until the server restarts; Finnhub's free plan allows 50)."""
+        """Start receiving trades for a symbol (Alpaca writes BRK.B)."""
+        drop = None
         with self._lock:
             if symbol in self.ticks:
                 return
             self.ticks[symbol] = deque(maxlen=50_000)
-        try:
-            self.ws.send(json.dumps({"type": "subscribe", "symbol": symbol}))
-        except Exception:
-            pass  # not connected yet: _open subscribes everything
+            if len(self.ticks) > MAX_SYMBOLS:
+                drop = next(iter(self.ticks))
+                del self.ticks[drop]
+        if drop:
+            self._send({"action": "unsubscribe", "trades": [drop]})
+        self._send({"action": "subscribe", "trades": [symbol]})
+
+    def _send(self, msg):
+        if self._ready:
+            try:
+                self.ws.send(json.dumps(msg))
+            except Exception:
+                pass  # dropped: the reconnect subscribes everything again
 
     def _run(self):
         while True:
-            self.ws = websocket.WebSocketApp(f"wss://ws.finnhub.io?token={self.token}", on_open=self._open,
-                                             on_message=self._message, on_error=self._error)
+            self._ready = False
+            self.ws = websocket.WebSocketApp(URL, on_message=self._message, on_error=self._error)
             self.ws.run_forever(ping_interval=30, ping_timeout=10)
-            # a rejected key or Finnhub's rate limit needs a long wait; a dropped connection retries fast
-            time.sleep(60 if self.status.startswith(("error", "rate limited")) else 5)
+            self._ready = False
             if not self.status.startswith("error"):
-                self.status = "reconnecting"
-
-    def _open(self, ws):
-        self.status = "connected"
-        with self._lock:
-            symbols = list(self.ticks)
-        for s in symbols:
-            ws.send(json.dumps({"type": "subscribe", "symbol": s}))
+                self.status = f"reconnecting in {self._wait} s"
+            time.sleep(self._wait)
+            self._wait = min(60, self._wait * 2)
 
     def _message(self, ws, raw):
-        msg = json.loads(raw)
-        if msg.get("type") == "trade":
-            for t in msg.get("data", []):
-                q = self.ticks.get(t["s"])
+        for m in json.loads(raw):
+            kind = m.get("T")
+            if kind == "t":
+                q = self.ticks.get(m.get("S"))
                 if q is not None:
-                    q.append((t["t"], t["p"], t.get("v", 0)))
-        elif msg.get("type") == "error":
-            self.status = "error: " + str(msg.get("msg", "unknown"))
+                    q.append((_ms(m["t"]), m["p"], m.get("s", 0)))
+            elif kind == "success" and m.get("msg") == "connected":
+                ws.send(json.dumps({"action": "auth", "key": self.keys[0], "secret": self.keys[1]}))
+            elif kind == "success" and m.get("msg") == "authenticated":
+                self.status, self._wait, self._ready = "connected", 2, True
+                with self._lock:
+                    symbols = list(self.ticks)
+                if symbols:
+                    ws.send(json.dumps({"action": "subscribe", "trades": symbols}))
+            elif kind == "error":
+                text, wait = ERRORS.get(m.get("code"), (f"Alpaca error {m.get('code')}: {m.get('msg')}", 10))
+                self.status, self._wait = "error: " + text, wait
+                if m.get("code") in (402, 404, 406, 409):
+                    ws.close()  # Alpaca ends these sessions anyway; reconnect after the wait
 
     def _error(self, ws, err):
-        text = str(err)
-        # only a refused handshake means the key is wrong; anything else is a dropped connection that will retry
-        if any(code in text for code in ("401", "403", "Unauthorized", "Forbidden")):
-            self.status = f"error: Finnhub refused the key ({text[:120]})"
-        elif "429" in text:
-            self.status = "rate limited by Finnhub (too many new connections); retrying in a minute"
-        else:
-            self.status = f"reconnecting after: {text[:120]}"
+        if not self.status.startswith("error"):
+            self.status = f"reconnecting after: {str(err)[:120]}"
