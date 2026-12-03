@@ -371,7 +371,10 @@ def home():
                 svg = spark(t, price - chg if price is not None and chg is not None else None)
                 if svg:
                     st.html(svg)
-                st.button("Open dashboard", key=f"open_{t}", on_click=view, args=(t,), width="stretch")
+                # inside this refreshing fragment a click reruns only the cards, so rerun the whole page to open it
+                if st.button("Open dashboard", key=f"open_{t}", width="stretch"):
+                    view(t)
+                    st.rerun()
 
 
 if ticker is None:
