@@ -198,7 +198,7 @@ def pack(items):
         yield row
 
 
-# home title in React Bits' GradientText style: an orange gradient that drifts across the letters, with a soft glow
+# page titles in React Bits' GradientText style: an orange gradient that drifts across the letters, with a soft glow
 TITLE_HTML = """<style>
 .gradient-text { position: relative; display: inline-flex; align-items: center; justify-content: center; max-width: 100%;
   isolation: isolate; --gt-glow: 0.55;
@@ -211,11 +211,11 @@ TITLE_HTML = """<style>
 .gradient-text__glow { position: absolute; inset: 0; z-index: -1; filter: blur(0.3em) saturate(1.4); opacity: var(--gt-glow);
   pointer-events: none; user-select: none; }
 @keyframes gt-move { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
-.home-title { text-align: center; font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; line-height: 1.2; padding: 0.25rem 0; }
+.home-title { text-align: center; font-size: SIZE; font-weight: 700; line-height: 1.2; padding: 0.25rem 0; }
 </style>
 <div class="home-title" role="heading" aria-level="1"><span class="gradient-text"><span class="gradient-text__inner">
-<span class="gradient-text__content">Teriyaki Stock Dashboard</span>
-<span class="gradient-text__glow" aria-hidden="true">Teriyaki Stock Dashboard</span></span></span></div>"""
+<span class="gradient-text__content">TEXT</span>
+<span class="gradient-text__glow" aria-hidden="true">TEXT</span></span></span></div>"""
 
 
 # orange magnifier for the closed search bar, URL-encoded for a CSS data URL
@@ -235,10 +235,17 @@ LIGHT = st.context.theme.type == "light"  # Streamlit's light theme (the menu ba
 if "view" not in st.session_state and st.query_params.get("s"):
     st.session_state.view = st.query_params["s"].upper()[:12]
 ticker = st.session_state.get("view")  # None until a stock is picked: the page opens on the home screen
-if ticker is None:
+
+
+def gradient_title(where, text, size="clamp(2rem, 5vw, 3rem)"):
     # cream highlight on dark; on a light page cream vanishes, so deep to bright orange instead
-    st.html(TITLE_HTML.replace("GRADIENT", "#c2410c, #f97316, #fdba74, #f97316, #c2410c" if LIGHT
-                               else "#ff5f00, #ffb347, #fff1dc, #ffb347, #ff5f00"))
+    where.html(TITLE_HTML.replace("TEXT", html.escape(text)).replace("SIZE", size).replace(
+        "GRADIENT", "#c2410c, #f97316, #fdba74, #f97316, #c2410c" if LIGHT
+        else "#ff5f00, #ffb347, #fff1dc, #ffb347, #ff5f00"))
+
+
+if ticker is None:
+    gradient_title(st, "Teriyaki Stock Dashboard")
 # search bar: an orange-ringed circle with a magnifier that widens into a box on hover or click; cardnav.js places it
 # in the menu bar's right corner (the search itself is a component in its own frame, styled through style_overrides)
 SC = (dict(closed="#fff7ed", open="#ffffff", text="#c2410c", opt="#1c1917", hl="#fed7aa") if LIGHT
@@ -359,7 +366,7 @@ if ticker is None:
 h1, h2, h3 = st.container(key="hdr").columns([1, 5, 1], vertical_alignment="center")
 h1.button("⌂" if compact else "← Home", on_click=view, args=(None,), width="stretch",
           help="Back to the home screen with all your favorites")
-h2.title(f"{ticker} · Charm" if compact else f"Charm Exposure: {ticker}")
+gradient_title(h2, ticker, "clamp(1.8rem, 4vw, 2.6rem)")
 is_fav = ticker in watch
 h3.button(("★" if is_fav else "☆") if compact else ("★ Favorited" if is_fav else "☆ Favorite"),
           on_click=toggle_favorite, args=(ticker,),
