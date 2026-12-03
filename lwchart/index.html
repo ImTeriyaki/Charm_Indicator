@@ -76,7 +76,8 @@ function render(a) {
     rightPriceScale: { scaleMargins: { top: 0.3, bottom: 0.25 } }, // room for the legend
     crosshair: { horzLine: { visible: false, labelVisible: false } },
     grid: { vertLines: { visible: false }, horzLines: { visible: false } },
-    timeScale: { timeVisible: a.intraday !== false, secondsVisible: !!a.seconds },
+    // minBarSpacing: let a long range of small bars (3M of 15-minute bars) fit the width
+    timeScale: { timeVisible: a.intraday !== false, secondsVisible: !!a.seconds, minBarSpacing: 0.05 },
   });
   if (kind !== a.kind) { // area <-> candles: swap the series
     if (series) chart.removeSeries(series);
