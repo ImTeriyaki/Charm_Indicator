@@ -8,6 +8,7 @@ Files:
 - `charm.py`: Black-Scholes delta and charm math (`python charm.py` runs its self-check)
 - `data.py`: data sources (Tradytics, Yahoo)
 - `live.py`: Finnhub real-time trades websocket for the Live price widget
+- `dotfield.js`: the orange dot background (React Bits' DotField, ported to plain JavaScript; colors at the top)
 
 ## Data sources
 

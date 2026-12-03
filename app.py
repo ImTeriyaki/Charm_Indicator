@@ -36,6 +36,9 @@ st.html("""<style>
     min-width: calc(50% - 0.5rem) !important; flex: 1 1 calc(50% - 0.5rem) !important; }
 }
 </style>""")
+# orange dot background (React Bits' DotField, ported to plain JavaScript); runs in the page, not in a frame
+with open(os.path.join(HERE, "dotfield.js"), encoding="utf-8") as f:
+    st.html(f"<script>{f.read()}</script>", unsafe_allow_javascript=True)
 # phones get the compact layout by default (one charm chart at a time, shorter charts); a sidebar switch overrides it
 IS_PHONE = bool(re.search(r"Mobi|Android|iPhone", st.context.headers.get("User-Agent", "")))
 
@@ -717,7 +720,7 @@ def board():
         widths = [SIZES[it["size"]] for it in row]
         cols = st.columns(widths + ([12 - sum(widths)] if sum(widths) < 12 else []))
         for col, it in zip(cols, row):
-            with col.container(border=True):
+            with col.container(border=True, key=f"widget_{it['id']}"):  # key: the dot background styles these boxes
                 st.markdown(f"**{WIDGETS[it['id']]}**")
                 RENDER[it["id"]](c, SIZES[it["size"]])
 
