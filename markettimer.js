@@ -41,7 +41,7 @@
   .counter__strip { position: absolute; inset: 0; }
   .counter__numeral {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; will-change: transform;
-    transform: translateY(calc(var(--o, 0) * 100%)); transition: transform 520ms cubic-bezier(0.34, 1.4, 0.64, 1);
+    transform: translateY(calc(var(--o, 0) * 100%)); /* no slide: the digits change in place */
   }
   .counter__symbol { position: relative; display: inline-flex; justify-content: center; clip-path: inset(-0.5em 0); }
   .counter__symbol-text { display: inline-block; white-space: pre; }`;
@@ -114,12 +114,10 @@
     for (let i = 0; i !== 10; i++) strip.appendChild(el('span', 'counter__numeral', String(i)));
     return d;
   };
-  // roll a digit to v: each numeral sits (i - v) rows away, wrapped to -5..4; one that wraps jumps without sliding
+  // show digit v: each numeral sits (i - v) rows away, wrapped to -5..4
   const setDigit = (d, v) => {
     d.querySelectorAll('.counter__numeral').forEach((n, i) => {
-      const o = ((i - v + 15) % 10) - 5, prev = +(n.style.getPropertyValue('--o') || o);
-      n.style.transition = Math.abs(o - prev) > 1 ? 'none' : '';
-      n.style.setProperty('--o', o);
+      n.style.setProperty('--o', ((i - v + 15) % 10) - 5);
     });
   };
 
