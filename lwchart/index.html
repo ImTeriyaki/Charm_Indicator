@@ -1,8 +1,9 @@
 <!doctype html>
 <!-- Price chart in TradingView's Lightweight Charts (https://www.tradingview.com/lightweight-charts/, Apache-2.0):
      an area (or candles) with no grid, no horizontal crosshair line and a legend with the price under the cursor.
-     A Streamlit component: app.py's lw_chart() sends the data; new data updates the chart in place, so zoom and
-     scroll survive the 5-second refresh. -->
+     A Streamlit component: app.py's lw_chart() sends the data. New bars stream in with series.update (TradingView's
+     real-time example), so zoom and scroll survive each refresh; scrolling near the left edge asks app.py for older
+     bars (TradingView's infinite-history example); "Go to realtime" jumps back to the newest bar. -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -11,16 +12,21 @@
   #c { position: relative; width: 100%; }
   #legend { position: absolute; left: 12px; top: 12px; z-index: 3; font-size: 14px; line-height: 18px;
             font-weight: 300; pointer-events: none; }
+  #live { position: absolute; right: 64px; bottom: 34px; z-index: 3; display: none; padding: 4px 12px;
+          border: 0; border-radius: 999px; font: 600 12px "Source Sans Pro", sans-serif; cursor: pointer;
+          color: #fff; background: #f97316; box-shadow: 0 2px 10px rgba(249, 115, 22, 0.35); }
+  #live:hover { background: #ea580c; }
 </style>
 <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
-<div id="c"><div id="legend"></div></div>
+<div id="c"><div id="legend"></div><button id="live" type="button">Go to realtime &#8594;</button></div>
 <script>
 const L = LightweightCharts;
 const box = document.getElementById('c'), legend = document.getElementById('legend');
 const send = (type, extra) => parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, extra), '*');
-let chart, series, kind, fitKey, priceLines = [], name = '', lastPrice = '';
+const liveBtn = document.getElementById('live');
+let chart, series, kind, fitKey, priceLines = [], name = '', lastPrice = '', history = false, shown = [], asked = null;
 
 const showPrice = price => { legend.innerHTML = ''; legend.append(name + ' '); const b = document.createElement('strong');
   b.textContent = price; legend.append(b); };
@@ -35,7 +41,18 @@ function render(a) {
       const d = p.time && series ? p.seriesData.get(series) : null;
       showPrice(d ? (d.value !== undefined ? d.value : d.close).toFixed(2) : lastPrice);
     });
+    liveBtn.onclick = () => chart.timeScale().scrollToRealTime();
+    chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
+      if (!r) return;
+      liveBtn.style.display = chart.timeScale().scrollPosition() < -2 ? 'block' : 'none'; // newest bar off screen
+      // near the left edge: ask app.py for older bars, once per first bar
+      if (history && r.from < 10 && shown.length && asked !== shown[0].time) {
+        asked = shown[0].time;
+        send('streamlit:setComponentValue', { value: { older: asked }, dataType: 'json' });
+      }
+    });
   }
+  history = !!a.history;
   chart.applyOptions({
     layout: { textColor: ink, background: { type: 'solid', color: a.dark ? 'rgba(0,0,0,0)' : 'white' } },
     rightPriceScale: { scaleMargins: { top: 0.3, bottom: 0.25 } }, // room for the legend
@@ -52,12 +69,24 @@ function render(a) {
                                         lineColor: '#2962FF', lineWidth: 2, crosshairMarkerVisible: false });
     kind = a.kind;
     priceLines = [];
+    shown = [];
   }
-  series.setData(a.data);
+  const d = a.data, n = shown.length;
+  // same history, maybe newer bars: update the last bar and append the new ones in place (no redraw of the rest)
+  const sameStart = n && d.length >= n && d[0].time === shown[0].time && d[n - 1].time === shown[n - 1].time;
+  if (sameStart) d.slice(n - 1).forEach(b => series.update(b));
+  else series.setData(d); // first draw, older bars added, or a new stock: the chart keeps its place from the right
+  shown = d;
   priceLines.forEach(l => series.removePriceLine(l));
   priceLines = (a.lines || []).map(l => series.createPriceLine({
     price: l.price, color: l.color, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: true, title: l.title }));
-  if (fitKey !== a.fit_key) { chart.timeScale().fitContent(); fitKey = a.fit_key; } // new stock or style: show it all
+  if (fitKey !== a.fit_key && d.length) { // new stock or style: show the newest session (or everything, without history)
+    fitKey = a.fit_key;
+    const day = t => Math.floor(t / 86400);
+    const first = d.findIndex(b => day(b.time) === day(d[d.length - 1].time));
+    if (history && first > 0) chart.timeScale().setVisibleLogicalRange({ from: first - 0.5, to: d.length + 4 });
+    else chart.timeScale().fitContent();
+  }
   name = a.name;
   const last = a.data[a.data.length - 1];
   lastPrice = last ? (last.value !== undefined ? last.value : last.close).toFixed(2) : '';

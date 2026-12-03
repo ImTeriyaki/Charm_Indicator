@@ -167,10 +167,10 @@ def logo_url(symbol, token):
         return None
 
 
-def intraday_bars(symbol):
-    """Today's (or the last session's) 5-minute bars from Yahoo, regular hours, New York time."""
+def intraday_bars(symbol, days=1):
+    """The last `days` sessions of 5-minute bars from Yahoo (it keeps 60 days), regular hours, New York time."""
     def get(op, _c):
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=5m"
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={days}d&interval=5m"
         return json.load(op.open(url, timeout=15))["chart"]["result"][0]
     j = _yahoo_call(get)
     q = j["indicators"]["quote"][0]

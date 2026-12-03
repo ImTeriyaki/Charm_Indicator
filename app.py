@@ -65,8 +65,8 @@ def chain(provider, ticker, expiry):
 
 
 @st.cache_data(ttl=50, show_spinner=False)
-def bars(ticker):
-    return data.intraday_bars(ticker)
+def bars(ticker, days=1):
+    return data.intraday_bars(ticker, days)
 
 
 @st.cache_data(ttl=120, show_spinner=False)
@@ -689,24 +689,31 @@ def w_price(c, width):
 _lwchart = components.declare_component("lwchart", path=os.path.join(HERE, "lwchart"))
 
 
-def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fit_key=""):
+def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fit_key="", history=False):
     """TradingView Lightweight Charts (lwchart/index.html): a blue area or candles, no grid, price legend on hover.
-    df has time (New York wall time) and close, plus open/high/low for candles; lines are (price, label, color)."""
+    df has time (New York wall time) and close, plus open/high/low for candles; lines are (price, label, color).
+    New bars stream into the chart in place. With history, scrolling near the left edge asks for older bars:
+    returns True when the chart wants them."""
     # the chart reads times as UTC, so New York wall time passed as if it were UTC shows unchanged
     secs = (pd.to_datetime(df["time"]) - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)
     df = df.assign(time=secs).sort_values("time").drop_duplicates("time", keep="last")  # times must be unique
     cols = ["time", "open", "high", "low", "close"] if kind == "candles" else ["time", "close"]
     recs = df[cols].rename(columns={} if kind == "candles" else {"close": "value"}).to_dict("records")
-    _lwchart(data=recs, kind=kind, name=name, height=height, dark=not LIGHT, seconds=seconds, fit_key=fit_key,
+    asked = _lwchart(data=recs, kind=kind, name=name, height=height, dark=not LIGHT, seconds=seconds, fit_key=fit_key,
+             history=history,
              # the axis tag already shows each line's price, so its label drops the number ("OR high 739.27" -> "OR high")
              lines=[{"price": float(y), "title": re.sub(r"\s[-+$\d,.]+$", "", t), "color": col} for y, t, col in lines],
              key=key, default=None)
+    # the chart sends the first bar it had when it reached the left edge; a stale answer (older bars already sent) is ignored
+    return bool(asked) and bool(recs) and asked.get("older") == recs[0]["time"]
 
 
-@st.fragment(run_every=5)  # redraws only this chart every 5 seconds so live trades show up
+@st.fragment(run_every=2)  # every 2 seconds: new trades stream into the chart
 def price_panel(c, width):
+    days_key = f"px_days_{ticker}"
+    days = st.session_state.get(days_key, 5)  # sessions of history; scrolling left adds 5 more
     try:
-        px = bars(ticker)  # Yahoo 5-minute bars, about 15 minutes delayed, cached 50 s
+        px = bars(ticker, days)  # Yahoo 5-minute bars, about 15 minutes delayed, cached 50 s
     except Exception:
         px = pd.DataFrame()
     if px.empty:  # e.g. symbols Yahoo doesn't carry: the chart shows live trades only
@@ -714,12 +721,13 @@ def price_panel(c, width):
     else:  # keep New York wall time; charts convert time-zone-aware times to the PC's zone
         px = px.assign(time=px["time"].dt.tz_localize(None))
     day = px["time"].dt.date.max() if not px.empty else None
+    history = px  # every session loaded, for the chart
     if day is not None:
-        px = px[px["time"].dt.date == day]
+        px = px[px["time"].dt.date == day]  # today's bars, for the opening range and the live part
     style = st.segmented_control("Chart style", ["Line", "Candles"], default="Line", key="px_style",
                                  label_visibility="collapsed") or "Line"
-    lines = [px[["time", "close"]]]
-    candles = [px]
+    lines = [history[["time", "close"]]]
+    candles = [history]
 
     # live part: Finnhub trades after the last Yahoo bar, one point per 15 seconds (or 5-minute candles)
     token = os.environ.get("FINNHUB_API_KEY")
@@ -759,9 +767,12 @@ def price_panel(c, width):
         cd = pd.concat(candles).dropna(subset=["open", "close"])
         if cd.empty:
             return st.caption("No candles yet today.")
-        lw_chart(cd, "px_chart", ticker, "candles", levels, height, fit_key=f"{ticker} candles")
+        older = lw_chart(cd, "px_chart", ticker, "candles", levels, height, fit_key=f"{ticker} candles", history=True)
     else:
-        lw_chart(data_, "px_chart", ticker, "area", levels, height, fit_key=f"{ticker} line")
+        older = lw_chart(data_, "px_chart", ticker, "area", levels, height, fit_key=f"{ticker} line", history=True)
+    if older and days < 60:  # shortcut: Yahoo keeps only 60 days of 5-minute bars, so history stops there
+        st.session_state[days_key] = min(60, days + 5)
+        st.rerun(scope="fragment")
 
 
 def w_table(c, width):

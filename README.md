@@ -76,9 +76,10 @@ Open interest is updated once a day, whichever source you use. The price chart u
   second, over the last 5, 15 or 60 minutes. It starts empty and fills from when you open it. Stocks only trade
   9:30 a.m. to 4 p.m. New York; outside those hours you can watch a 24/7 symbol such as `BINANCE:BTCUSDT`.
   Finnhub's free plan allows one live connection per key, so your PC and Streamlit Cloud copies may clash.
-- The **Price chart with levels** (TradingView Lightweight Charts) shows today's Yahoo 5-minute bars (delayed) as a
-  blue area and, with a Finnhub key, continues them with live trades (one point per 15 seconds), updating every 5
-  seconds. Switch between **Line** and **Candles** (5-minute) at its top; hover to see the price in the top-left
+- The **Price chart with levels** (TradingView Lightweight Charts) opens on today's Yahoo 5-minute bars (delayed) as a
+  blue area and, with a Finnhub key, continues them with live trades (one point per 15 seconds), streaming new bars
+  in every 2 seconds. Drag left to go back in time: older days load as you near the edge (up to 60 days, Yahoo's
+  limit for 5-minute bars), and **Go to realtime** jumps back to the newest bar. Switch between **Line** and **Candles** (5-minute) at its top; hover to see the price in the top-left
   corner and the time on the bottom axis. Scroll (or pinch) to zoom and drag to move around; each level line is
   labeled on the right with its price. The **Live price** chart works the same way.
 - Click **Customize layout** at the top of the sidebar to show or hide widgets, move them up or down, and set
