@@ -221,9 +221,10 @@ def spark(t, prev_close):
     """Today's 5-minute closes as a small SVG line (MagicBento's chart style), green if up, red if down, with a
     dotted line at yesterday's close. Empty when Yahoo has no bars."""
     try:
-        y = bars(t)["close"].tolist()
+        b = bars(t)
     except Exception:
         return ""
+    y = b["close"].tolist()
     if len(y) < 2:
         return ""
     lo, hi = min(y + ([prev_close] if prev_close else [])), max(y + ([prev_close] if prev_close else []))
@@ -243,8 +244,12 @@ def spark(t, prev_close):
            f'<path class="mb-spark-area" d="{line} L{W},{H} L0,{H} Z" fill="{color}" fill-opacity="0.14"/>'
            f'<path class="mb-spark-line" d="{line}" pathLength="1" fill="none" stroke="{color}" stroke-width="1.6" '
            'stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>')
-    return (f'<img alt="{html.escape(t)} today" style="width:100%;height:{H}px;display:block" '
-            f'src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">')
+    # the prices and times ride along for magicbento.js, which shows the price under the cursor
+    times = ",".join(f"{x.hour % 12 or 12}:{x.minute:02d}" for x in b["time"])
+    return (f'<div class="mb-spark" data-p="{",".join(f"{v:.2f}" for v in y)}" data-t="{times}" data-lo="{lo}" '
+            f'data-hi="{hi}" data-h="{H}" data-c="{color}" style="position:relative">'
+            f'<img alt="{html.escape(t)} today" style="width:100%;height:{H}px;display:block" '
+            f'src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}"></div>')
 
 
 def home():
