@@ -233,8 +233,15 @@
   logo.href = '#';
   logo.setAttribute('aria-label', LOGO);
   logo.append(el('span', '', 'Charm'), el('span', 'card-nav__logo-dot', '·'), el('span', '', 'Dashboard'));
-  logo.addEventListener('click', e => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' });
-    document.querySelector('[data-testid="stMain"]')?.scrollTo?.({ top: 0, behavior: 'smooth' }); });
+  // the logo goes back to the home screen (by clicking the page's own Home button); on the home screen, to the top
+  logo.addEventListener('click', e => {
+    e.preventDefault();
+    const home = [...document.querySelectorAll('.st-key-hdr button')]
+      .find(b => /Home|⌂/.test(b.textContent));
+    if (home) return home.click();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.querySelector('[data-testid="stMain"]')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+  });
 
   const ctaButton = wide => {
     const b = el('button', wide ? 'card-nav__cta card-nav__cta--wide' : 'card-nav__cta', CTA.label);

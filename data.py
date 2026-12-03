@@ -144,6 +144,29 @@ def quotes(symbols):
             for q in _yahoo_call(get)}
 
 
+def snapshots(symbols):
+    """{symbol: {name, price, change, pct}} for the home screen, one Yahoo request (delayed)."""
+    def get(op, crumb):
+        url = ("https://query1.finance.yahoo.com/v7/finance/quote?crumb=" + crumb + "&symbols="
+               + urllib.parse.quote(",".join(symbols)))
+        return json.load(op.open(url, timeout=10))["quoteResponse"]["result"]
+    return {q["symbol"]: {"name": q.get("shortName") or q.get("longName") or q["symbol"],
+                          "price": q.get("regularMarketPrice"), "change": q.get("regularMarketChange"),
+                          "pct": q.get("regularMarketChangePercent")}
+            for q in _yahoo_call(get)}
+
+
+def logo_url(symbol, token):
+    """The company's logo image URL from Finnhub's company profile, or None (ETFs and indexes have none)."""
+    url = (f"https://finnhub.io/api/v1/stock/profile2?symbol={urllib.parse.quote(symbol)}"
+           f"&token={urllib.parse.quote(token)}")
+    try:
+        with urllib.request.urlopen(url, timeout=10) as r:
+            return json.load(r).get("logo") or None
+    except Exception:
+        return None
+
+
 def intraday_bars(symbol):
     """Today's (or the last session's) 5-minute bars from Yahoo, regular hours, New York time."""
     def get(op, _c):

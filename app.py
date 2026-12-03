@@ -1,5 +1,6 @@
 """Charm Exposure dashboard. Run: streamlit run app.py"""
 import datetime as dt
+import html
 import json
 import os
 import re
@@ -197,13 +198,67 @@ with open(os.path.join(HERE, "cardnav.js"), encoding="utf-8") as f:
 st_searchbox(suggest, placeholder="Search a ticker or company (e.g. Netflix) to view it",
              key="ticker_search", debounce=300, clear_on_submit=True, submit_function=view)
 watch = load_watchlist()
-ticker = st.session_state.setdefault("view", (watch or ["SPY"])[0])
-
+ticker = st.session_state.get("view")  # None until a stock is picked: the page opens on the home screen
 compact = st.session_state.get("compact", IS_PHONE)
-h1, h2 = st.container(key="hdr").columns([5, 1], vertical_alignment="center")
-h1.title(f"{ticker} · Charm" if compact else f"Charm Exposure: {ticker}")
+
+
+@st.cache_data(ttl=50, show_spinner=False)
+def snapshots(symbols):
+    return data.snapshots(symbols)
+
+
+@st.cache_data(ttl=7 * 86400, show_spinner=False)  # logos hardly change: one Finnhub call per ticker a week
+def logo(symbol):
+    token = os.environ.get("FINNHUB_API_KEY")
+    return data.logo_url(symbol, token) if token else None
+
+
+def home():
+    """Start screen: a title and one small card per favorite (logo, name, price, today's change)."""
+    # a chart's hover tooltip can outlive the chart when you come back here; hide it
+    st.html("<style>#vg-tooltip-element { display: none !important; }</style>")
+    st.title("Charm Dashboard")
+    st.caption("Your favorites at a glance. Click one to open its charm, Anchor, Magnet and Flip levels. "
+               "Prices from Yahoo, delayed about 15 minutes.")
+    if not watch:
+        return st.info("No favorites yet. Search for a stock above, then click ☆ Favorite on its page.")
+    try:
+        snap = snapshots(tuple(watch))
+    except Exception:
+        snap = {}
+    per_row = 2 if compact else 3
+    for start in range(0, len(watch), per_row):
+        for col, t in zip(st.columns(per_row), watch[start:start + per_row]):
+            q = snap.get(t, {})
+            with col.container(border=True, key=f"widget_home_{t}"):  # widget_ key: dot panel + edge glow
+                pic, name = st.columns([1, 3], vertical_alignment="center")
+                url = logo(t)
+                if url:
+                    pic.image(url, width=44)
+                else:  # funds and indexes have no logo: a lettered badge instead
+                    pic.html(f'<div style="width:44px;height:44px;border-radius:12px;background:#f97316;color:#fff;'
+                             f'display:flex;align-items:center;justify-content:center;font-weight:700;'
+                             f'font-size:{14 if len(t) > 3 else 16}px">{html.escape(t[:4])}</div>')
+                name.markdown(f"**{t}**  \n:gray[{q.get('name', '')}]")
+                price, chg, pct = q.get("price"), q.get("change"), q.get("pct")
+                if price is None:
+                    st.metric("Price", "n/a")
+                else:
+                    st.metric("Price", f"${price:,.2f}",
+                              None if pct is None else f"{chg:+,.2f} ({pct:+.2f}%)", label_visibility="collapsed")
+                st.button("Open dashboard", key=f"open_{t}", on_click=view, args=(t,), width="stretch")
+
+
+if ticker is None:
+    home()
+    st.stop()
+
+h1, h2, h3 = st.container(key="hdr").columns([1, 5, 1], vertical_alignment="center")
+h1.button("⌂" if compact else "← Home", on_click=view, args=(None,), width="stretch",
+          help="Back to the home screen with all your favorites")
+h2.title(f"{ticker} · Charm" if compact else f"Charm Exposure: {ticker}")
 is_fav = ticker in watch
-h2.button(("★" if is_fav else "☆") if compact else ("★ Favorited" if is_fav else "☆ Favorite"),
+h3.button(("★" if is_fav else "☆") if compact else ("★ Favorited" if is_fav else "☆ Favorite"),
           on_click=toggle_favorite, args=(ticker,),
           type="primary" if is_fav else "secondary", width="stretch",
           help=f"Click to remove {ticker} from favorites" if is_fav else f"Add {ticker} to your favorites")
