@@ -815,6 +815,8 @@ def price_panel(c, width):
         ticks = pd.DataFrame(list(feed.ticks.get(symbol, [])), columns=["ms", "close", "volume"])
         if not ticks.empty:
             ticks["time"] = pd.to_datetime(ticks["ms"], unit="ms", utc=True).dt.tz_convert(NY).dt.tz_localize(None)
+            tod = ticks["time"].dt.time  # the bars are regular hours only, so pre-market and after-hours trades stay out
+            ticks = ticks[(tod >= dt.time(9, 30)) & (tod < dt.time(16))]
         t0 = hist["time"].iloc[-1]
         length = (pd.Timedelta(minutes=minutes) if minutes else pd.Timedelta(days=7 if tf == "1Week" else 1))
         if not ticks.empty:  # newest bar: the trades inside it move its close, high and low
