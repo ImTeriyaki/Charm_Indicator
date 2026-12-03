@@ -42,7 +42,7 @@ st.html("""<style>
 </style>""")
 # React Bits effects ported to plain JavaScript, run in the page (not in a frame): the orange dot background and
 # the orange edge glow on the widget boxes
-for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js", "cursor.js"):
+for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js", "cursor.js", "countup.js"):
     with open(os.path.join(HERE, js), encoding="utf-8") as f:
         st.html(f"<script>{f.read()}</script>", unsafe_allow_javascript=True)
 # phones get the compact layout by default (one charm chart at a time, shorter charts); a sidebar switch overrides it
@@ -554,7 +554,8 @@ def metric_grid(items, width):
     tiles = []
     for i, (label, value, note) in enumerate(items):
         wide = " bento-tile--wide" if i == 0 and width >= 6 and len(items) >= 3 else ""
-        tiles.append(f'<div class="bento-tile{wide}"><div class="bento-tile__label">{esc(label)}</div>'
+        # data-key: the same tile across refreshes, so it doesn't replay its entrance and its numbers roll (countup.js)
+        tiles.append(f'<div class="bento-tile{wide}" data-key="{esc(label)}"><div class="bento-tile__label">{esc(label)}</div>'
                      f'<div class="bento-tile__value">{esc(value)}</div>'
                      + (f'<div class="bento-tile__note">{esc(note)}</div>' if note else "") + "</div>")
     st.html(BENTO_CSS + '<div class="bento">' + "".join(tiles) + "</div>")

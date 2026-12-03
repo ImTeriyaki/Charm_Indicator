@@ -66,7 +66,9 @@
   @keyframes mb-reveal { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px 0 -4px 0); } }`;
   document.head.appendChild(style);
 
-  // give each new card its two layers and its spring-in, staggered left to right
+  // give each new card its two layers and its spring-in, staggered left to right; a bento tile rebuilt by a refresh
+  // (same data-key) skips the spring-in, so only its numbers move
+  const seen = new Set();
   const setup = () => {
     let i = 0;
     document.querySelectorAll(CARD).forEach(card => {
@@ -76,6 +78,9 @@
         d.className = cls;
         card.appendChild(d);
       }
+      const key = card.dataset.key;
+      if (key && seen.has(key)) { card.dataset.mb = 'in'; return; }
+      if (key) seen.add(key);
       card.style.setProperty('--mb-delay', `${i++ * 70}ms`);
       card.dataset.mb = 'wait';
       setTimeout(() => { card.dataset.mb = 'in'; }, 30);
