@@ -212,6 +212,12 @@ TITLE_HTML = """<style>
 <span class="gradient-text__glow" aria-hidden="true">Teriyaki Stock Dashboard</span></span></span></div>"""
 
 
+# orange magnifier for the closed search bar, URL-encoded for a CSS data URL
+SEARCH_ICON = ("%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f97316' "
+               "stroke-width='3' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E"
+               "%3Cpath d='M15.5 15.5 21 21'/%3E%3C/svg%3E")
+
+
 # ---------- page header ----------
 # menu bar (React Bits' CardNav in plain JavaScript): builds itself inside the empty div just before its script
 with open(os.path.join(HERE, "cardnav.js"), encoding="utf-8") as f:
@@ -222,10 +228,33 @@ with open(os.path.join(HERE, "markettimer.js"), encoding="utf-8") as f:
 ticker = st.session_state.get("view")  # None until a stock is picked: the page opens on the home screen
 if ticker is None:
     st.html(TITLE_HTML)  # the home title sits above the search bar
-st.html("<style>.st-key-search { width: 100%; max-width: 560px; margin: 0 auto; }</style>")  # a narrower search bar
+# search bar on the right: an orange-ringed circle with a magnifier that widens into a box on hover or click (the
+# box lives in the page; the search itself is a component in its own frame, styled through style_overrides)
+st.html(f"""<style>
+.st-key-search {{
+  align-self: flex-end; width: 46px; max-width: 100%; min-height: 46px; padding: 0 4px; gap: 0;
+  border: 3px solid #f97316; border-radius: 50px; box-sizing: border-box; overflow: hidden; background: #19161c;
+  transition: width .5s, border-radius .5s, background-color .5s; position: relative;
+}}
+.st-key-search iframe {{ display: block; }}
+.st-key-search:hover, .st-key-search:focus-within {{ width: 350px; border-radius: 10px; background: #2a2420; }}
+.st-key-search::after {{
+  content: ""; position: absolute; inset: 0; pointer-events: none; transition: opacity .2s;
+  background: #19161c url("data:image/svg+xml,{SEARCH_ICON}") center / 20px no-repeat;
+}}
+.st-key-search:hover::after, .st-key-search:focus-within::after {{ opacity: 0; }}
+</style>""")
 with st.container(key="search"):
-    st_searchbox(suggest, placeholder="Search a ticker or company (e.g. Netflix) to view it",
-                 key="ticker_search", debounce=300, clear_on_submit=True, submit_function=view)
+    st_searchbox(suggest, placeholder="Search a ticker or company", key="ticker_search", debounce=300,
+                 clear_on_submit=True, submit_function=view,
+                 style_overrides={"dropdown": {"width": 0, "height": 0},
+                                  "searchbox": {"control": {"backgroundColor": "transparent", "border": "none",
+                                                            "boxShadow": "none", "minHeight": "40px"},
+                                                "placeholder": {"color": "#fdba74", "whiteSpace": "nowrap", "overflow": "hidden",
+                                                                "textOverflow": "ellipsis"},
+                                                "input": {"color": "#fdba74"},
+                                                "option": {"color": "#f4f4f5", "backgroundColor": "#2a2420",
+                                                           "highlightColor": "#7c2d12"}}})
 watch = load_watchlist()
 compact = st.session_state.get("compact", IS_PHONE)
 
