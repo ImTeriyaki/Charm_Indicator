@@ -27,6 +27,9 @@ st.set_page_config(page_title="Teriyaki Stock Dashboard", layout="wide")
 # Phone screens: Streamlit stacks every column, so keep favorites rows and the title row on one line,
 # show numbers two per row, and shrink the biggest text.
 st.html("""<style>
+/* auto-refreshes every few seconds: keep the page as it is while one runs (Streamlit dims everything to a third until
+   it ends, which blinks the whole page); the "Running" sign in the top corner still shows it */
+[data-stale="true"] { opacity: 1 !important; transition: none !important; }
 /* favorites: slim rows and a small ticker button */
 [class*="st-key-favrow_"] { padding: 0.3rem 0.6rem !important; }
 [class*="st-key-favrow_"] button { min-height: 1.8rem; padding: 0.1rem 0.75rem; }
@@ -542,8 +545,9 @@ BENTO_CSS = """<style>
   cursor: default !important; }
 .bento-tile--wide { grid-column: span 2; }
 .bento-tile__label { font-size: 12px; opacity: 0.7; }
-.bento-tile__value { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
-.bento-tile__note { margin-top: auto; font-size: 12px; opacity: 0.6; }
+.bento-tile__value { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15;
+  font-variant-numeric: tabular-nums; }  /* same-width digits: a changing number doesn't shift */
+.bento-tile__note { margin-top: auto; font-size: 12px; opacity: 0.6; font-variant-numeric: tabular-nums; }
 </style>"""
 
 
