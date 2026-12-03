@@ -54,7 +54,6 @@
       ]
     }
   ];
-  const CTA = { label: 'How to read', onClick: openGuide };
 
   // ---------- the component's settings and CSS ----------
   const settings = { cardEffect: 'rise', stagger: 0.12, bounce: 0.2, speed: 1, cardHeight: 176, maxWidth: 800 };
@@ -100,7 +99,7 @@
   font-family: inherit; font-size: inherit; font-weight: 500; cursor: pointer; outline: none;
   transition: background-color 0.2s ease; }
 .card-nav__menu:hover { background: var(--cn-hover); }
-.card-nav__menu:focus-visible, .card-nav__logo:focus-visible, .card-nav__cta:focus-visible,
+.card-nav__menu:focus-visible, .card-nav__logo:focus-visible,
 .card-nav__link:focus-visible { outline: 2px solid var(--cn-ring); outline-offset: 2px; }
 .card-nav__burger { position: relative; width: 18px; height: 12px; }
 .card-nav__line { position: absolute; left: 0; width: 100%; height: 1.5px; border-radius: 2px; background: currentColor;
@@ -118,17 +117,11 @@
   color: var(--cn-text); text-decoration: none; outline: none; font-weight: 700; font-size: 16px;
   letter-spacing: -0.01em; white-space: nowrap; }
 .card-nav__logo-dot { color: var(--cn-cta); }
-.card-nav__cta { display: inline-flex; align-items: center; justify-content: center; justify-self: end;
-  height: calc(var(--cn-bar) - var(--cn-inset) * 2); padding: 0 16px; border: 0;
-  border-radius: calc(var(--cn-radius) - var(--cn-inset)); background: var(--cn-cta); box-shadow: var(--cn-cta-shadow);
-  color: var(--cn-cta-ink); font-family: inherit; font-size: inherit; font-weight: 600; white-space: nowrap;
-  text-decoration: none; cursor: pointer; outline: none; transition: filter 0.2s ease; }
-.card-nav__cta:hover { filter: var(--cn-cta-hover); }
+.card-nav__search-slot { justify-self: end; width: 46px; height: 46px; }
 .card-nav[data-narrow] .card-nav__bar { grid-template-columns: auto 1fr auto; }
 .card-nav[data-narrow] .card-nav__logo { grid-column: 1; grid-row: 1; justify-self: start; padding-left: 14px; }
 .card-nav[data-narrow] .card-nav__menu { grid-column: 3; grid-row: 1; justify-self: end; }
-.card-nav[data-narrow] .card-nav__bar > .card-nav__cta { display: none; }
-.card-nav:not([data-narrow]) .card-nav__cta-row { display: none; }
+.card-nav[data-narrow] .card-nav__search-slot { grid-column: 2; grid-row: 1; margin-right: 6px; }
 .card-nav__content { position: absolute; top: var(--cn-bar); right: 0; left: 0; display: flex; flex-direction: column;
   gap: var(--cn-gap); padding: 0 var(--cn-inset) var(--cn-inset); box-sizing: border-box; perspective: 900px;
   visibility: hidden; }
@@ -158,7 +151,6 @@
 .card-nav__link:focus-visible .card-nav__arrow-icon--out { transform: translate(110%, -110%); }
 .card-nav__link:not([disabled]):hover .card-nav__arrow-icon--in,
 .card-nav__link:focus-visible .card-nav__arrow-icon--in { transform: translate(0, 0); }
-.card-nav__cta--wide { display: flex; width: 100%; height: 44px; }
 @media (prefers-reduced-motion: reduce) {
   .card-nav__line, .card-nav__word, .card-nav__arrow-icon { transition: none; }
 }`;
@@ -168,16 +160,6 @@
   // ---------- helpers ----------
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const easeOut = t => 1 - (1 - t) ** 3;
-  const contrastInk = color => {
-    const hex = String(color || '').trim().replace('#', '');
-    if (!/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return null;
-    const full = hex.length === 3 ? hex.split('').map(c => c + c).join('') : hex;
-    const channel = index => {
-      const value = parseInt(full.slice(index, index + 2), 16) / 255;
-      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4) > 0.36 ? '#121016' : '#ffffff';
-  };
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -206,9 +188,7 @@
   const vars = {
     ...THEMES[theme], '--cn-max': `${settings.maxWidth}px`, '--cn-bar': '60px', '--cn-inset': '8px',
     '--cn-gap': '8px', '--cn-radius': '18px', '--cn-logo': '24px', '--cn-card': `${settings.cardHeight}px`,
-    '--cn-blur': 'blur(20px) saturate(1.6)', '--cn-cta': ACCENT, '--cn-cta-ink': contrastInk(ACCENT) || '#ffffff',
-    '--cn-cta-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px -6px rgba(0, 0, 0, 0.45)',
-    '--cn-cta-hover': 'brightness(1.08)'
+    '--cn-blur': 'blur(20px) saturate(1.6)', '--cn-cta': ACCENT
   };
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
 
@@ -243,13 +223,9 @@
     document.querySelector('[data-testid="stMain"]')?.scrollTo?.({ top: 0, behavior: 'smooth' });
   });
 
-  const ctaButton = wide => {
-    const b = el('button', wide ? 'card-nav__cta card-nav__cta--wide' : 'card-nav__cta', CTA.label);
-    b.type = 'button';
-    b.addEventListener('click', e => { if (wide) setOpen(false); CTA.onClick(e); });
-    return b;
-  };
-  bar.append(menu, logo, ctaButton(false));
+  // right side of the bar: an empty slot the page's search circle is placed over (see placeSearch below)
+  const slot = el('span', 'card-nav__search-slot');
+  bar.append(menu, logo, slot);
 
   const content = el('div', 'card-nav__content');
   content.id = 'card-nav-content';
@@ -286,9 +262,7 @@
     cards.push(card);
     cardsBox.append(card);
   });
-  const ctaRow = el('div', 'card-nav__cta-row');
-  ctaRow.append(ctaButton(true));
-  content.append(cardsBox, ctaRow);
+  content.append(cardsBox);
   panel.append(bar, content, el('span', 'card-nav__rim'));
   root.append(panel);
   mount.append(root);
@@ -300,7 +274,7 @@
   let raf = 0;
   let last = 0;
   const narrowNow = () => root.hasAttribute('data-narrow');
-  const animated = () => (narrowNow() ? [...cards, ctaRow] : cards);
+  const animated = () => cards;
 
   const render = () => {
     const barHeight = parseFloat(getComputedStyle(panel).getPropertyValue('--cn-bar')) || 60;
@@ -395,7 +369,7 @@
     }
   });
 
-  // narrow screens: logo left, menu right, the button moves to the bottom of the menu
+  // narrow screens: logo left, search circle next to the menu on the right
   new ResizeObserver(() => {
     root.toggleAttribute('data-narrow', root.offsetWidth < NARROW);
     state.height = content.offsetHeight;
@@ -426,4 +400,19 @@
       );
     });
   }
+
+  // the search bar is a Streamlit component in its own frame, so it can't move into the bar (a moved frame reloads);
+  // it stays where Streamlit draws it and is positioned over the slot, its right edge on the slot's right edge so
+  // it widens to the left. shortcut: re-placed every 250 ms and on resize rather than watching every layout change
+  const placeSearch = () => {
+    const s = document.querySelector('.st-key-search');
+    const parent = s && s.offsetParent;
+    if (!parent || !slot.isConnected) return;
+    const r = slot.getBoundingClientRect(), p = parent.getBoundingClientRect();
+    s.style.top = `${r.top - p.top - parent.clientTop + parent.scrollTop}px`; // top edge fixed: suggestions grow down
+    s.style.right = `${p.left + parent.clientLeft + parent.clientWidth - r.right}px`;
+  };
+  setInterval(placeSearch, 250);
+  window.addEventListener('resize', placeSearch);
+  placeSearch();
 })();

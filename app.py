@@ -227,14 +227,14 @@ with open(os.path.join(HERE, "markettimer.js"), encoding="utf-8") as f:
     st.html(f'<div class="market-timer-mount"></div><script>{f.read()}</script>', unsafe_allow_javascript=True)
 ticker = st.session_state.get("view")  # None until a stock is picked: the page opens on the home screen
 if ticker is None:
-    st.html(TITLE_HTML)  # the home title sits above the search bar
-# search bar on the right: an orange-ringed circle with a magnifier that widens into a box on hover or click (the
-# box lives in the page; the search itself is a component in its own frame, styled through style_overrides)
+    st.html(TITLE_HTML)
+# search bar: an orange-ringed circle with a magnifier that widens into a box on hover or click; cardnav.js places it
+# in the menu bar's right corner (the search itself is a component in its own frame, styled through style_overrides)
 st.html(f"""<style>
 .st-key-search {{
-  align-self: flex-end; width: 46px; max-width: 100%; min-height: 46px; padding: 0 4px; gap: 0;
+  position: absolute; top: 0; right: 0; z-index: 1001; margin: 0; width: 46px; max-width: 100%; min-height: 46px; padding: 0 4px; gap: 0;
   border: 3px solid #f97316; border-radius: 50px; box-sizing: border-box; overflow: hidden; background: #19161c;
-  transition: width .5s, border-radius .5s, background-color .5s; position: relative;
+  transition: width .5s, border-radius .5s, background-color .5s;
 }}
 .st-key-search iframe {{ display: block; }}
 .st-key-search:hover, .st-key-search:focus-within {{ width: 350px; border-radius: 10px; background: #2a2420; }}
