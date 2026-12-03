@@ -6,7 +6,7 @@ your 15-minute opening range. Educational tool, not financial advice.
 Files:
 - `app.py`: the dashboard
 - `charm.py`: Black-Scholes delta and charm math (`python charm.py` runs its self-check)
-- `data.py`: data sources (Alpaca for stock prices; Tradytics or Yahoo for option chains; Yahoo for ticker search)
+- `data.py`: data sources (Alpaca for stock prices and, by default, option chains; Tradytics or Yahoo as other chain sources; Yahoo for ticker search)
 - `live.py`: Alpaca real-time trades websocket (IEX feed) for the live price and the price chart, with reconnects
 - `dotfield.js`: the orange dot background (React Bits' DotField, ported to plain JavaScript; colors at the top)
 - `borderglow.js`: the orange edge glow that follows the cursor on each widget box (React Bits' BorderGlow)
@@ -21,13 +21,14 @@ Files:
 | Source | Cost | Speed | Key |
 |---|---|---|---|
 | Tradytics | Free: 50 calls/day. Plus: $39/mo, 1,000/day. Pro: $69/mo | Live, refreshed about every 30 s | `TRADYTICS_API_KEY` |
-| Alpaca (stock prices, charts, live trades) | Free Basic plan: IEX feed, 200 requests/min, 30 streamed symbols | Real time (IEX exchange only) | `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY` |
+| Alpaca (default; stock prices, charts, live trades, option chains) | Free Basic plan: IEX feed, 200 requests/min, 30 streamed symbols | Stock price real time (IEX only); option IVs delayed 15 min (indicative feed); open interest from the last close | `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY` |
 | Yahoo Finance (option chains, ticker search) | Free | Delayed about 15 min (labeled DELAYED) | none |
 | Finnhub (company logos) | Free | n/a | `FINNHUB_API_KEY` |
 
 Each refresh uses 1 Tradytics call, plus 1 per hour to list expirations. A full session at a 5-minute refresh is
 about 80 calls, more than the Free plan's 50 a day. At a 1-minute refresh it's about 400, which needs Plus.
-Open interest is updated once a day, whichever source you use. Stock prices come from Alpaca: 5-minute bars for the charts and snapshots for the home cards and favorites, extended
+Open interest is updated once a day, whichever source you use. Alpaca is the default **Data source** when its keys
+are set (Yahoo otherwise); its open interest stays filled overnight, unlike Yahoo's for the day's expiration. Stock prices come from Alpaca: 5-minute bars for the charts and snapshots for the home cards and favorites, extended
 with live trades from Alpaca's websocket. The free IEX feed shows trades on the IEX exchange only, so prices are real
 time but volume is a small share of the market; with a paid plan set `ALPACA_FEED` to `sip` for every exchange.
 

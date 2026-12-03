@@ -405,9 +405,10 @@ with st.sidebar:
               help="One charm chart at a time and shorter charts. Turns on by itself on phones.")
 
     st.header("Settings")
-    # Yahoo by default so opening the page doesn't spend Tradytics' 50 calls a day
+    # Alpaca by default (free, and the same keys as the prices); Yahoo when its keys are missing
     provider = st.selectbox("Data source", list(data.PROVIDERS),
-                            index=list(data.PROVIDERS).index("Yahoo Finance (free, delayed)"))
+                            index=list(data.PROVIDERS).index("Alpaca (free, needs API keys)" if data.alpaca_keys()
+                                                             else "Yahoo Finance (free, delayed)"))
     mode = st.radio("Expiration", ["Today (0DTE)", "Next expiration", "Pick a date"])
     try:
         exps, exp_error = expirations(provider, ticker), None
@@ -1032,8 +1033,9 @@ price **breaking out** of that box.
 - **Zoom:** scroll or pinch over the chart. **Drag** to move around. **Double-click** to reset.
 - **Line buttons** above the chart hide or show each indicator line (on the charm chart too). Highlighted = shown.
 - **Customize layout** (sidebar): show or hide widgets, move them and set their width. Your layout is saved.
-- **Data source** (sidebar): Yahoo is free and about 15 minutes delayed; Tradytics is live but uses your 50
-  calls a day.
+- **Data source** (sidebar): Alpaca (default) is free with real-time stock prices, implied volatility delayed 15
+  minutes and open interest from the last close; Yahoo is free and about 15 minutes delayed; Tradytics is live but
+  uses your 50 calls a day.
 """,
     "Limits": """
 - **Open interest is yesterday's.** It's published once a day, so new same-day trades (huge on 0DTE) don't show.

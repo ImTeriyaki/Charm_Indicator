@@ -257,23 +257,93 @@ def quotes(symbols):
     return {s: (q["price"], q["pct"]) for s, q in snapshots(symbols).items()}
 
 
+_TRADING = ["https://paper-api.alpaca.markets", "https://api.alpaca.markets"]  # paper keys work on the first only
+
+
+def _trading(path, **params):
+    """A Trading API request (assets, option contracts) on whichever host accepts the keys; that host is kept first."""
+    err = None
+    for host in list(_TRADING):
+        try:
+            out = _alpaca(host + path, **params)
+            _TRADING.sort(key=lambda h: h != host)
+            return out
+        except DataError as e:
+            err = e
+    raise err
+
+
 _NAMES = {}
 
 
 def asset_name(symbol):
-    """The company's name from Alpaca's assets endpoint (Trading API; paper keys work on paper-api), else the symbol."""
+    """The company's name from Alpaca's assets endpoint, else the symbol."""
     if symbol not in _NAMES:
         _NAMES[symbol] = symbol
-        for host in ("https://paper-api.alpaca.markets", "https://api.alpaca.markets"):
-            try:
-                _NAMES[symbol] = _alpaca(f"{host}/v2/assets/{urllib.parse.quote(alpaca_symbol(symbol))}")["name"]
-                break
-            except (DataError, KeyError):
-                continue
+        try:
+            _NAMES[symbol] = _trading(f"/v2/assets/{urllib.parse.quote(alpaca_symbol(symbol))}")["name"]
+        except (DataError, KeyError):
+            pass
     return _NAMES[symbol]
 
 
+def _pages(fetch, key):
+    """`key` from every next_page_token page, joined (a list, or a dict keyed by contract); fetch(token) gets one."""
+    pages, token = [], None
+    while True:
+        j = fetch(token)
+        pages.append(j.get(key) or {})
+        token = j.get("next_page_token")
+        if not token:
+            break
+    if all(isinstance(p, dict) for p in pages):
+        return {k: v for p in pages for k, v in p.items()}
+    return [x for p in pages if isinstance(p, list) for x in p]
+
+
+def alpaca_expirations(symbol):
+    """Upcoming option expirations from Alpaca's option contracts (calls only: puts share the dates)."""
+    today = pd.Timestamp.now(tz=NY).date().isoformat()
+    rows = _pages(lambda tok: _trading("/v2/options/contracts", underlying_symbols=alpaca_symbol(symbol), type="call",
+                                       expiration_date_gte=today, limit=10000,
+                                       **({"page_token": tok} if tok else {})), "option_contracts")
+    return sorted({r["expiration_date"] for r in rows})
+
+
+def alpaca_chain(symbol, expiry):
+    """Open interest from Alpaca's option contracts (as of the last close) and implied volatility from its option
+    chain snapshots (free indicative feed, delayed 15 minutes); the stock price is the latest IEX trade."""
+    sym = alpaca_symbol(symbol)
+    contracts = _pages(lambda tok: _trading("/v2/options/contracts", underlying_symbols=sym, expiration_date=expiry,
+                                            limit=10000, **({"page_token": tok} if tok else {})), "option_contracts")
+    if not contracts:
+        raise DataError(f"Alpaca returned no contracts for {symbol} {expiry}.")
+    feed = os.environ.get("ALPACA_OPTIONS_FEED", "indicative")  # opra with a paid options plan
+    snaps = _pages(lambda tok: _alpaca(f"https://data.alpaca.markets/v1beta1/options/snapshots/{sym}", feed=feed,
+                                       expiration_date=expiry, limit=1000, **({"page_token": tok} if tok else {})),
+                   "snapshots")
+    rows = [{"type": c["type"], "strike": float(c["strike_price"]),
+             "iv": (snaps.get(c["symbol"]) or {}).get("impliedVolatility"),
+             "oi": float(c.get("open_interest") or 0)} for c in contracts]
+    snap = _alpaca(ALPACA_DATA + "snapshots", symbols=sym, feed=ALPACA_FEED).get(sym) or {}
+    trade = snap.get("latestTrade") or {}
+    if trade.get("p") is None:
+        raise DataError(f"Alpaca has no recent trade for {symbol}.")
+    oi_day = max((c.get("open_interest_date") or "" for c in contracts), default="")
+    info = {
+        "source": "Alpaca",
+        "delayed": False,
+        "price": trade["p"],
+        "as_of": trade.get("t"),
+        "note": "Stock price is real time (IEX). Implied volatility comes from Alpaca's free indicative feed, delayed "
+                f"15 minutes. Open interest is from {oi_day or 'the last close'}.",
+        "calls_left_today": None,
+    }
+    return pd.DataFrame(rows, columns=COLS), info
+
+
 PROVIDERS = {
+    "Alpaca (free, needs API keys)": (alpaca_expirations, alpaca_chain),
     "Tradytics (live, needs API key)": (tradytics_expirations, tradytics_chain),
     "Yahoo Finance (free, delayed)": (yahoo_expirations, yahoo_chain),
 }
