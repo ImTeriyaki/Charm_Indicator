@@ -1,5 +1,6 @@
 """Charm Exposure dashboard. Run: streamlit run app.py"""
 import datetime as dt
+import base64
 import html
 import json
 import os
@@ -213,6 +214,36 @@ def logo(symbol):
     return data.logo_url(symbol, token) if token else None
 
 
+def spark(t, prev_close):
+    """Today's 5-minute closes as a small SVG line (MagicBento's chart style), green if up, red if down, with a
+    dotted line at yesterday's close. Empty when Yahoo has no bars."""
+    try:
+        y = bars(t)["close"].tolist()
+    except Exception:
+        return ""
+    if len(y) < 2:
+        return ""
+    lo, hi = min(y + ([prev_close] if prev_close else [])), max(y + ([prev_close] if prev_close else []))
+    W, H, span = 300, 64, (hi - lo) or 1
+    px = lambda i: i * W / (len(y) - 1)
+    py = lambda v: 2 + (hi - v) / span * (H - 4)
+    line = " ".join(f"{'M' if i == 0 else 'L'}{px(i):.1f},{py(v):.1f}" for i, v in enumerate(y))
+    color = "#22c55e" if y[-1] >= (prev_close or y[0]) else "#ef4444"
+    base = (f'<line x1="0" x2="{W}" y1="{py(prev_close):.1f}" y2="{py(prev_close):.1f}" stroke="#a1a1aa" '
+            'stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" opacity="0.6"/>'
+            if prev_close else "")
+    # st.html strips inline SVG, so the chart goes in as an image; its draw-in animation travels inside it
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="none">'
+           '<style>.mb-spark-line{stroke-dasharray:1;animation:d 1.1s cubic-bezier(.65,0,.35,1) .22s both}'
+           '.mb-spark-area{animation:f .7s ease .7s both}@keyframes d{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}'
+           f'@keyframes f{{from{{opacity:0}}to{{opacity:1}}}}</style>{base}'
+           f'<path class="mb-spark-area" d="{line} L{W},{H} L0,{H} Z" fill="{color}" fill-opacity="0.14"/>'
+           f'<path class="mb-spark-line" d="{line}" pathLength="1" fill="none" stroke="{color}" stroke-width="1.6" '
+           'stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>')
+    return (f'<img alt="{html.escape(t)} today" style="width:100%;height:{H}px;display:block" '
+            f'src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">')
+
+
 def home():
     """Start screen: a title and one small card per favorite (logo, name, price, today's change)."""
     # a chart's hover tooltip can outlive the chart when you come back here; hide it
@@ -246,6 +277,9 @@ def home():
                 else:
                     st.metric("Price", f"${price:,.2f}",
                               None if pct is None else f"{chg:+,.2f} ({pct:+.2f}%)", label_visibility="collapsed")
+                svg = spark(t, price - chg if price is not None and chg is not None else None)
+                if svg:
+                    st.html(svg)
                 st.button("Open dashboard", key=f"open_{t}", on_click=view, args=(t,), width="stretch")
 
 

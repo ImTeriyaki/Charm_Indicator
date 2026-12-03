@@ -55,8 +55,8 @@ Open interest is updated once a day, whichever source you use. The price chart u
 
 ## Using it
 
-- The page opens on a **home screen**: one small card per favorite with its logo, name, price and today's change
-  (Yahoo, delayed). Click a card (or its **Open dashboard** button) to view that stock; **← Home** next to the title, or the
+- The page opens on a **home screen**: one small card per favorite with its logo, name, price, today's change
+  and a small chart of today's price (green if up on the day, red if down; dotted line = yesterday's close; Yahoo, delayed). Click a card (or its **Open dashboard** button) to view that stock; **← Home** next to the title, or the
   Charm·Dashboard logo in the menu bar, goes back. Logos come from Finnhub (needs the key); funds get a lettered badge.
 - Type a ticker or company name in the **search box** at the top ("netf" already suggests NFLX · Netflix) and click
   a suggestion to view it. Click **☆ Favorite** next to the title to save it; click **★ Favorited** to unsave it.
