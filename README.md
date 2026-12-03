@@ -88,8 +88,8 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   websocket open and reconnects by itself (waiting longer after each failure, up to a minute). Alpaca allows one live
   connection per account, so running the dashboard on your PC and on Streamlit Cloud with the same keys clashes;
   the widget says so when it happens.
-- The **Price chart with levels** (TradingView Lightweight Charts) opens on today's Alpaca 5-minute bars as a
-  blue area and continues them with live trades (one point per 15 seconds), streaming new bars
+- The **Price chart with levels** (TradingView Lightweight Charts) opens on today's Alpaca 5-minute bars as candles (or a
+  blue area under **Line**) and continues them with live trades (one point per 15 seconds), streaming new bars
   in every 2 seconds. Drag left to go back in time: older days load as you near the edge (up to about a year), and **Go to realtime** jumps back to the newest bar. Switch between **Line** and **Candles** (5-minute) at its top; hover to see the price in the top-left
   corner and the time on the bottom axis. Scroll (or pinch) to zoom and drag to move around; each level line is
   labeled on the right with its price. The **Live price** chart works the same way.

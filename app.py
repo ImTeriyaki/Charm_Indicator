@@ -740,8 +740,8 @@ def price_panel(c, width):
     history = px  # every session loaded, for the chart
     if day is not None:
         px = px[px["time"].dt.date == day]  # today's bars, for the opening range and the live part
-    style = st.segmented_control("Chart style", ["Line", "Candles"], default="Line", key="px_style",
-                                 label_visibility="collapsed") or "Line"
+    style = st.segmented_control("Chart style", ["Line", "Candles"], default="Candles", key="px_style",
+                                 label_visibility="collapsed") or "Candles"
     lines = [history[["time", "close"]]]
     candles = [history]
 
