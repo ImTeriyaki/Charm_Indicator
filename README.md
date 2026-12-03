@@ -10,6 +10,7 @@ Files:
 - `live.py`: Finnhub real-time trades websocket for the Live price widget
 - `dotfield.js`: the orange dot background (React Bits' DotField, ported to plain JavaScript; colors at the top)
 - `borderglow.js`: the orange edge glow that follows the cursor on each widget box (React Bits' BorderGlow)
+- `cardnav.js`: the menu bar at the top that jumps to each widget (React Bits' CardNav; menu items at the top)
 
 ## Data sources
 

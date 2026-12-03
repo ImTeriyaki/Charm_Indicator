@@ -191,6 +191,9 @@ def pack(items):
 
 
 # ---------- page header ----------
+# menu bar (React Bits' CardNav in plain JavaScript): builds itself inside the empty div just before its script
+with open(os.path.join(HERE, "cardnav.js"), encoding="utf-8") as f:
+    st.html(f'<div class="card-nav-mount"></div><script>{f.read()}</script>', unsafe_allow_javascript=True)
 st_searchbox(suggest, placeholder="Search a ticker or company (e.g. Netflix) to view it",
              key="ticker_search", debounce=300, clear_on_submit=True, submit_function=view)
 watch = load_watchlist()
