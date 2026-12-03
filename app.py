@@ -17,7 +17,8 @@ import charm
 import data
 import live
 
-NY = ZoneInfo("America/New_York")
+NY = ZoneInfo("America/New_York")  # the market's clock: sessions, bars, expirations
+CT = ZoneInfo("America/Chicago")  # times shown on screen are Central (always one hour behind New York)
 GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b6d4"
 WALL, PREV, PRE = "#a855f7", "#0ea5e9", "#f97316"  # Call/Put Wall, yesterday's levels, pre-market levels
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -316,7 +317,7 @@ def spark(t, prev_close):
            f'<path d="{line}" fill="none" stroke="{color}" stroke-width="1.6" '
            'stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>')
     # the prices and times ride along for magicbento.js, which shows the price under the cursor
-    times = ",".join(f"{x.hour % 12 or 12}:{x.minute:02d}" for x in b["time"])
+    times = ",".join(f"{x.hour % 12 or 12}:{x.minute:02d}" for x in b["time"].dt.tz_convert(CT))  # Central
     return (f'<div class="mb-spark" data-p="{",".join(f"{v:.2f}" for v in y)}" data-t="{times}" data-lo="{lo}" '
             f'data-hi="{hi}" data-h="{H}" data-c="{color}" style="position:relative">'
             f'<img alt="{html.escape(t)} today" style="width:100%;height:{H}px;display:block" '
@@ -459,11 +460,11 @@ def build():
         return {**c, "msg": ("info", f"{info['source']} shows open interest as 0 for every {ticker} {expiry} "
                                      "contract (Yahoo resets it overnight and refills it around the open). Charm, "
                                      "Anchor, Magnet and Flip need open interest: switch the data source, "
-                                     "or try again after 9:30 a.m. New York.")}
+                                     "or try again after 8:30 a.m. Central.")}
     if df["iv"].isna().all():  # e.g. Alpaca's free feed overnight, for contracts with no fresh quotes
         return {**c, "msg": ("info", f"{info['source']} has no implied volatility yet for the {ticker} {expiry} "
-                                     "contracts. Charm needs it: try **Next expiration**, or again after 9:30 a.m. "
-                                     "New York.")}
+                                     "contracts. Charm needs it: try **Next expiration**, or again after 8:30 a.m. "
+                                     "Central.")}
     df = df.dropna()
     df = df[(df["iv"] > 0.01) & (df["iv"] < 5) & (df["oi"] > 0) & ((df["strike"] / S - 1).abs() <= band / 100)]
     if df.empty:
@@ -710,14 +711,21 @@ def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fi
     New bars stream into the chart in place. With history, scrolling near the left edge asks for older bars:
     returns True when the chart wants them. view_from (New York wall time) is where a new chart's view starts
     (otherwise it shows everything); intraday=False hides times of day on the axis (daily and weekly bars)."""
-    # the chart reads times as UTC, so New York wall time passed as if it were UTC shows unchanged
-    secs = (pd.to_datetime(df["time"]) - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)
-    df = df.assign(time=secs).sort_values("time").drop_duplicates("time", keep="last")  # times must be unique
+    # the chart reads times as UTC, so wall time passed as if it were UTC shows unchanged; intraday times are shown
+    # in Central (daily and weekly bars keep their New York date)
+    def shown(t):
+        t = pd.to_datetime(t)
+        return (t.dt.tz_localize(NY, ambiguous="NaT", nonexistent="shift_forward").dt.tz_convert(CT)
+                .dt.tz_localize(None)) if intraday else t
+    secs = (shown(df["time"]) - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)
+    df = (df.assign(time=secs).dropna(subset=["time"]).astype({"time": "int64"})
+          .sort_values("time").drop_duplicates("time", keep="last"))  # times must be unique
     cols = ["time", "open", "high", "low", "close"] if kind == "candles" else ["time", "close"]
     recs = df[cols].rename(columns={} if kind == "candles" else {"close": "value"}).to_dict("records")
     epoch = lambda t: int((pd.Timestamp(t) - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1))
     asked = _lwchart(data=recs, kind=kind, name=name, height=height, dark=not LIGHT, seconds=seconds, fit_key=fit_key,
-             history=history, view_from=None if view_from is None else epoch(view_from), intraday=intraday,
+             history=history, view_from=None if view_from is None else epoch(shown(pd.Series([view_from])).iloc[0]),
+             intraday=intraday,
              # the axis tag already shows each line's price, so its label drops the number ("OR high 739.27" -> "OR high")
              lines=[{"price": float(y), "title": re.sub(r"\s[-+$\d,.]+$", "", t), "color": col} for y, t, col in lines],
              key=key, default=None)
@@ -927,7 +935,8 @@ def live_panel(keys, width):
     df["time"] = pd.to_datetime(df["ms"], unit="ms", utc=True).dt.tz_convert(NY).dt.tz_localize(None)
     per_sec = df.set_index("time")["price"].resample("1s").last().dropna().reset_index()  # busy tickers trade 100s/sec
     last, first = df["price"].iloc[-1], df["price"].iloc[0]
-    metric_grid([("Last trade", f"${last:,.2f}", f"{df['time'].iloc[-1]:%H:%M:%S} NY"),
+    last_at = pd.Timestamp(df["ms"].iloc[-1], unit="ms", tz="UTC").tz_convert(CT)
+    metric_grid([("Last trade", f"${last:,.2f}", f"{last_at:%H:%M:%S} CT"),
                  (f"Change, last {minutes} min", f"{(last / first - 1) * 100:+.2f}%", f"{last - first:+,.2f}"),
                  ("Trades", f"{len(df):,}", f"{df['volume'].sum():,.0f} shares")], width)
     lw_chart(per_sec.rename(columns={"price": "close"}), "live_chart", f"{symbol} live", height=220 if compact else 280,
@@ -949,7 +958,7 @@ def board():
         info = c["info"]
         strip.append(("warning" if info["delayed"] else "success",
                       f"{'Delayed' if info['delayed'] else 'Live'} · {info['source']}", info["note"]))
-        strip.append(("muted", f"Refreshed {dt.datetime.now(NY):%H:%M:%S} NY"))
+        strip.append(("muted", f"Refreshed {dt.datetime.now(CT):%H:%M:%S} CT"))
         if info["calls_left_today"]:
             strip.append(("muted", f"Tradytics calls left: {info['calls_left_today']}"))
     if "msg" in c:
@@ -985,7 +994,7 @@ Picture the price as a ball rolling on a floor. The indicators describe the floo
 | **Walls** | purple | Option-based resistance above price and support below. |
 | **Yesterday / pre-market** | sky blue / orange | Classic price levels many traders watch. |
 
-**30-second routine at 9:30:**
+**30-second routine at the open (8:30 a.m. Central):**
 1. Is price **above or below the Flip**? (calm day or trending day)
 2. Is there a **Magnet, Anchor or Wall just past** your opening-range breakout level? (little room to run)
 3. Trading the afternoon? Watch **charm** and drift toward the Anchor.
@@ -1069,17 +1078,17 @@ open (or pick **Next expiration**).
     "Yesterday & pre-market": """
 **In plain English:** classic price levels lots of traders watch, so price often reacts there.
 - **Yesterday's high / low / close** (sky blue): the most-watched day-trading levels.
-- **Pre-market high / low** (orange): the range traded from 4:00 to 9:30 a.m.
+- **Pre-market high / low** (orange): the range traded from 3:00 to 8:30 a.m. Central.
 
 **What to do with it:**
 - Above price = possible **resistance**, below = possible **support**.
 - An opening-range breakout that runs straight into yesterday's high or the pre-market high often pauses there.
 - Breaking **and holding** above yesterday's high is a common sign of strength.
 
-**Watch out:** before 9:30 the chart still shows yesterday's session, so each line is labeled with its date.
+**Watch out:** before the 8:30 a.m. Central open the chart still shows yesterday's session, so each line is labeled with its date.
 """,
     "Opening range": """
-**In plain English:** the high and low of the first 15 minutes (9:30 to 9:45), the blue dashed lines. Your trigger is
+**In plain English:** the high and low of the first 15 minutes (8:30 to 8:45 a.m. Central), the blue dashed lines. Your trigger is
 price **breaking out** of that box.
 
 **How the other indicators help:**

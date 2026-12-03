@@ -64,7 +64,9 @@
     if (wd === 0 || wd === 6 || HOLIDAYS.has(iso(day))) return null;
     return EARLY_CLOSE.has(iso(day)) ? 13 : 16;
   };
+  // times are shown in Central, always one hour behind New York (both switch daylight saving on the same nights)
   const clock = ms => {
+    ms -= H;
     const d = new Date(ms), h = d.getUTCHours(), m = String(d.getUTCMinutes()).padStart(2, '0');
     return `${h % 12 || 12}:${m} ${h >= 12 ? 'p.m.' : 'a.m.'}`;
   };
@@ -81,13 +83,13 @@
       if (now >= close) continue;
       if (now >= open) {
         return { open: true, left: close - now, label: 'Market open · closes in',
-                 until: `at ${clock(close)} ET` + (ch === 13 ? ' (early close)' : '') };
+                 until: `at ${clock(close)} CT` + (ch === 13 ? ' (early close)' : '') };
       }
       let label = 'Market closed · opens in';
       if (k === 0 && tod >= 4 * H) label = 'Pre-market · opens in';
       else if (k !== 0 && tc !== null && tod >= tc * H && tod < 20 * H) label = 'After hours · next open in';
       const when = k === 0 ? '' : new Date(day).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) + ' ';
-      return { open: false, pre: label.startsWith('Pre'), left: open - now, label, until: `at ${when}9:30 a.m. ET` };
+      return { open: false, pre: label.startsWith('Pre'), left: open - now, label, until: `at ${when}${clock(open)} CT` };
     }
     return null;
   };
@@ -130,7 +132,7 @@
       box = mount.appendChild(el('div', 'market-timer'));
       const rgb = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) || [14, 17, 23];
       box.style.setProperty('--mt-bg', `rgba(${rgb.slice(0, 3).join(',')}, 0.86)`);
-      box.title = 'US stock market (NYSE) regular hours, 9:30 a.m. to 4:00 p.m. New York time, with holidays and early closes';
+      box.title = 'US stock market (NYSE) regular hours, 8:30 a.m. to 3:00 p.m. Central (9:30 to 4:00 New York), with holidays and early closes';
       box.append(el('span', 'market-timer__dot'), el('span', 'market-timer__label'), el('span', 'counter'),
                  el('span', 'market-timer__until'));
       shape = '';
