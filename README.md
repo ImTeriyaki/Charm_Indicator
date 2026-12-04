@@ -94,7 +94,7 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   the widget says so when it happens.
 - The **Price chart with levels** (TradingView Lightweight Charts) opens on today's Alpaca 5-minute bars as candles (or a
   blue area under **Line**) and continues them with live trades (one point per 15 seconds), streaming new bars
-  in every 2 seconds. Drag left to go back in time: older days load as you near the edge (up to about a year), and **Go to realtime** jumps back to the newest bar. Pick a range at its top: **1D** (5-minute bars), **1W** (30-minute), **3M**, **YTD** and **1Y** (daily) or **5Y**
+  in on each refresh. Drag left to go back in time: older days load as you near the edge (up to about a year), and **Go to realtime** jumps back to the newest bar. Pick a range at its top: **1D** (5-minute bars), **1W** (30-minute), **3M**, **YTD** and **1Y** (daily) or **5Y**
   (weekly), and a bar size in the row under it: **1m, 5m, 15m, 30m, 1h, 4h, 1D, 1W** (each range offers the sizes
   that keep it to a few thousand bars; 1h and 4h bars start at the 8:30 a.m. Central open). Live trades add new bars on 30m
   and smaller and move the newest bar on bigger ones. Alpaca's free IEX history reaches back to about
@@ -117,9 +117,9 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
 - **Support and resistance** widget: the Call Wall (most call gamma at or above price) and Put Wall (most put gamma
   at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low from
   Alpaca. Above price = resistance, below = support.
-- It refreshes on its own (sidebar **Auto-refresh every**): every 5 seconds by default with Alpaca (5 s to 5 min),
-  at most once a minute with Yahoo or Tradytics. The home cards' prices refresh every 5 seconds; the price chart and
-  live price every 2 seconds. Implied volatility on Alpaca's free plan is still 15 minutes behind (its indicative
+- It refreshes on its own (sidebar **Auto-refresh every**): once a minute by default (Alpaca can go 5 s to 5 min;
+  Yahoo and Tradytics at most once a minute). The price chart and live price follow the same setting; the home
+  cards' prices refresh once a minute. Implied volatility on Alpaca's free plan is still 15 minutes behind (its indicative
   feed); with a paid plan that includes OPRA, set `ALPACA_OPTIONS_FEED=opra` for real time.
 - The **How to read this dashboard** guide is hidden by default; turn it on in **Customize layout**, then open it and click a topic (Start here, Flip, Magnet,
   Anchor, Charm, Walls, yesterday and pre-market levels, opening range, chart controls, limits) to read about it.

@@ -423,7 +423,7 @@ def spark(t, prev_close):
             f'src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}"></div>')
 
 
-@st.fragment(run_every=5)  # prices refresh every 5 seconds (one Alpaca request for all the cards)
+@st.fragment(run_every=60)  # prices refresh once a minute (one Alpaca request for all the cards)
 def home():
     """Start screen (under the title and search bar): one small card per favorite (logo, name, price, change)."""
     # a chart's hover tooltip can outlive the chart when you come back here; hide it
@@ -536,9 +536,9 @@ with st.sidebar:
     band = st.slider("Show strikes within ± % of price", 1, 20, 5)
     REFRESH = {"5 s": 5, "15 s": 15, "30 s": 30, "1 min": 60, "2 min": 120, "5 min": 300}
     fast = provider.startswith("Alpaca")
-    every = REFRESH[st.select_slider("Auto-refresh every", list(REFRESH), value="5 s" if fast else "5 min",
-                                     help="How often the charm, Anchor, levels and favorites update. The price "
-                                          "chart and live price update every 2 seconds on their own.")]
+    every = REFRESH[st.select_slider("Auto-refresh every", list(REFRESH), value="1 min",
+                                     help="How often the page reloads its data: charm, Anchor, levels, the price "
+                                          "chart and the live price.")]
     if not fast and every < 60:  # Yahoo blocks fast polling (HTTP 429); Tradytics allows 50 calls a day
         every = 60
         st.caption("Yahoo and Tradytics refresh at most once a minute; Alpaca can do every 5 seconds.")
@@ -817,7 +817,7 @@ def w_charm(c, width):
 
 
 def w_price(c, width):
-    # outside the 5-second fragment so a click also redraws the charm charts
+    # outside the refreshing fragment so a click also redraws the charm charts
     st.pills("Lines", list(LINE_COLORS), selection_mode="multi", default=[], key="shown_lines",
              label_visibility="collapsed", help="Click to hide or show each line on the price and charm charts.")
     price_panel(c, width)
@@ -884,7 +884,7 @@ def merge_bars(df, minutes):
             .agg(open=("open", "first"), high=("high", "max"), low=("low", "min"), close=("close", "last")))
 
 
-@st.fragment(run_every=2)  # every 2 seconds: new trades stream into the chart
+@st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh: new trades go into the chart
 def price_panel(c, width):
     with st.container(horizontal=True, horizontal_alignment="distribute", key="px_controls"):
         rng = st.segmented_control("Range", list(RANGES), default="1D", key="px_range",
@@ -1040,7 +1040,7 @@ def w_live(c, width):
     live_panel(keys, width)
 
 
-@st.fragment(run_every=2)  # redraws this widget every 2 seconds from trades already streamed in (no API calls)
+@st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh, from trades already streamed in
 def live_panel(keys, width):
     feed = live_feed(keys)
     symbol = data.alpaca_symbol(ticker)
