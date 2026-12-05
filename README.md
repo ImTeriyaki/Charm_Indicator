@@ -121,7 +121,9 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   longer bars) and live trades, so a sweep forming on the open bar shows as Possible. Turn on **Sweeps** above
   the price chart for arrows on the candles.
 - **Fair value gaps** widget: every fair value gap today (`sweeps.fair_value_gaps`), newest first, with its time (CT),
-  direction, zone, size, the part still unfilled and Open, Partly filled or Filled.
+  direction, zone, size, the part still unfilled and Open, Partly filled or Filled. Click a row: the page scrolls to
+  the price chart, which centers on that gap and shades it (from the gap's first candle until it filled, or now).
+  Unselect the row to clear it.
 - **Support and resistance** widget: the Call Wall (most call gamma at or above price) and Put Wall (most put gamma
   at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low from
   Alpaca. Above price = resistance, below = support.

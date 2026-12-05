@@ -840,13 +840,14 @@ _lwchart = components.declare_component("lwchart", path=os.path.join(HERE, "lwch
 
 
 def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fit_key="", history=False,
-             view_from=None, intraday=True, markers=()):
+             view_from=None, intraday=True, markers=(), box=None):
     """TradingView Lightweight Charts (lwchart/index.html): a blue area or candles, no grid, price legend on hover.
     df has time (New York wall time) and close, plus open/high/low for candles; lines are (price, label, color).
     New bars stream into the chart in place. With history, scrolling near the left edge asks for older bars:
     returns True when the chart wants them. view_from (New York wall time) is where a new chart's view starts
     (otherwise it shows everything); intraday=False hides times of day on the axis (daily and weekly bars).
-    markers: Lightweight Charts series markers (arrows on bars), each with a New York wall time."""
+    markers: Lightweight Charts series markers (arrows on bars), each with a New York wall time.
+    box: a shaded zone (start, end, top, bottom, color, id) the chart jumps to when its id is new."""
     # the chart reads times as UTC, so wall time passed as if it were UTC shows unchanged; intraday times are shown
     # in Central (daily and weekly bars keep their New York date)
     def shown(t):
@@ -859,10 +860,15 @@ def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fi
     cols = ["time", "open", "high", "low", "close"] if kind == "candles" else ["time", "close"]
     recs = df[cols].rename(columns={} if kind == "candles" else {"close": "value"}).to_dict("records")
     epoch = lambda t: int((pd.Timestamp(t) - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1))
+    times = df["time"].to_numpy()
+    # the bar at or before a time, so a box or marker from 5-minute bars lands on the chart's own bars
+    snap = lambda t: int(times[max(0, times.searchsorted(epoch(shown(pd.Series([t])).iloc[0]), "right") - 1)])
+    if box and len(times):
+        box = {**box, "start": snap(box["start"]), "end": snap(box["end"])}
     asked = _lwchart(data=recs, kind=kind, name=name, height=height, dark=not LIGHT, seconds=seconds, fit_key=fit_key,
              history=history, view_from=None if view_from is None else epoch(shown(pd.Series([view_from])).iloc[0]),
              intraday=intraday,
-             markers=[{**m, "time": epoch(shown(pd.Series([m["time"]])).iloc[0])} for m in markers],
+             markers=[{**m, "time": snap(m["time"])} for m in markers] if len(times) else [], box=box,
              # the axis tag already shows each line's price, so its label drops the number ("OR high 739.27" -> "OR high")
              lines=[{"price": float(y), "title": re.sub(r"\s[-+$\d,.]+$", "", t), "color": col} for y, t, col in lines],
              key=key, default=None)
@@ -1037,8 +1043,16 @@ def price_panel(c, width):
     height = 280 if compact else 380
     cd = pd.concat(candles).dropna(subset=["open", "close"])
     markers = sweep_markers(find_sweeps(c, cd, minutes)) if SWEEP in visible else []
+    box, f = None, st.session_state.get("fvg_focus")
+    if f and f["ticker"] == ticker and minutes and not cd.empty:  # the gap picked in the Fair value gaps table
+        bull = f["side"] == "bullish"
+        color = "#22c55e" if bull else "#ef4444"
+        markers = markers + [{"time": f["time"], "position": "belowBar" if bull else "aboveBar", "color": color,
+                              "shape": "arrowUp" if bull else "arrowDown", "text": "FVG"}]
+        box = dict(start=f["start"], end=f["end"] if f["end"] is not None else cd["time"].iloc[-1], top=f["top"],
+                   bottom=f["bottom"], color=color, id=f"{ticker} {f['time']} {f['side']}")
     opts = dict(lines=levels, height=height, history=True, view_from=view_from, intraday=bool(minutes),
-                markers=markers)
+                markers=markers, box=box)
     if style == "Candles":
         if cd.empty:
             return st.caption("No candles yet.")
@@ -1182,13 +1196,28 @@ def fvg_panel():
     gaps = sweeps.fair_value_gaps(cd if closed else cd.iloc[:-1])
     if not gaps:
         return st.caption(f"No fair value gaps on {cd['time'].dt.date.max():%b %d} yet ({iv} bars).")
-    chips(("muted", f"{len(gaps)} today · {sum(g['status'] != 'filled' for g in gaps)} still open · {iv} bars"))
-    st.dataframe(pd.DataFrame([{
+    chips(("muted", f"{len(gaps)} today · {sum(g['status'] != 'filled' for g in gaps)} still open · {iv} bars · "
+                    "click a row to see it on the chart"))
+    gaps = gaps[::-1]  # newest first
+    # keyed by the count: a new gap shifts the rows, so it starts a fresh (empty) selection
+    picked = st.dataframe(pd.DataFrame([{
         "Time": ct(g["time"]), "Gap": "▲ Bullish" if g["side"] == "bullish" else "▼ Bearish",
         "Status": g["status"].capitalize(), "Zone": f"{g['bottom']:,.2f} – {g['top']:,.2f}",
         "Size": f"${g['top'] - g['bottom']:,.2f}",
         "Still open": "–" if g["open_top"] is None else f"{g['open_bottom']:,.2f} – {g['open_top']:,.2f}"}
-        for g in reversed(gaps)]), hide_index=True, width="stretch")
+        for g in gaps]), hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
+        key=(key := f"fvg_table_{ticker}_{iv}_{len(gaps)}")).selection.rows
+    g = gaps[picked[0]] if picked else None
+    focus = g and dict(ticker=ticker, side=g["side"], top=g["top"], bottom=g["bottom"], time=g["time"],
+                       start=g["time"] - pd.Timedelta(minutes=minutes), end=g["filled_time"])
+    if picked and focus != st.session_state.get("fvg_focus"):
+        st.session_state["fvg_focus"] = focus
+        st.rerun()  # the whole page, so the price chart draws the gap and jumps to it
+    if not picked and st.session_state.get("fvg_sel") == key:  # row unselected: take the box off the chart
+        st.session_state.pop("fvg_focus", None)
+        st.session_state["fvg_sel"] = None
+        st.rerun()
+    st.session_state["fvg_sel"] = key if picked else None
 
 
 @st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh, with the live trades

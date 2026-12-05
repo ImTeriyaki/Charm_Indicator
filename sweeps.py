@@ -111,7 +111,7 @@ def fair_value_gaps(bars, min_pct=0.02):
     high is below bar i-2's low. Later bars that trade back into a gap leave only its untouched part open.
     Gaps under min_pct of price are ignored. Returns dicts: time (the middle bar), side ("bullish"/"bearish"),
     top, bottom (the gap as it formed), open_top, open_bottom (the part still unfilled, None once filled) and
-    status ("open", "partly filled" or "filled").
+    status ("open", "partly filled" or "filled"), filled_time (the bar that closed it, None while open).
     """
     if bars is None or len(bars) < 3:
         return []
@@ -130,14 +130,18 @@ def fair_value_gaps(bars, min_pct=0.02):
             continue
         if (top - bottom) / bottom * 100 < min_pct:
             continue
-        t, b = top, bottom
+        t, b, filled_time = top, bottom, None
         for j in range(i + 1, len(bars)):  # later bars eat into it from the side price comes back from
             if side == "bullish":
                 t = min(t, float(lo[j]))
             else:
                 b = max(b, float(hi[j]))
+            if t <= b:
+                filled_time = bars.at[j, "time"]
+                break
         filled = t <= b
         out.append(dict(time=bars.at[i - 1, "time"], side=side, top=top, bottom=bottom,
                         open_top=None if filled else t, open_bottom=None if filled else b,
-                        status="filled" if filled else "open" if (t, b) == (top, bottom) else "partly filled"))
+                        status="filled" if filled else "open" if (t, b) == (top, bottom) else "partly filled",
+                        filled_time=filled_time))
     return out
