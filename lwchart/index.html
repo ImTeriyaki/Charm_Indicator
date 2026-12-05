@@ -13,6 +13,9 @@
   #c { position: relative; width: 100%; }
   #legend { position: absolute; left: 12px; top: 12px; z-index: 3; font-size: 14px; line-height: 18px;
             font-weight: 300; pointer-events: none; }
+  #legend .ohlc { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 2px; font-size: 12.5px;
+                  font-variant-numeric: tabular-nums; }
+  #legend .ohlc b { font-weight: 600; }
   #live { position: absolute; right: 64px; bottom: 34px; z-index: 3; display: none; padding: 4px 12px;
           border: 0; border-radius: 999px; font: 600 12px "Source Sans Pro", sans-serif; cursor: pointer;
           color: #fff; background: #f97316; box-shadow: 0 2px 10px rgba(249, 115, 22, 0.35); }
@@ -40,8 +43,32 @@ const fitPrice = () => chart.priceScale('right').applyOptions({ autoScale: auto 
 let fitView = null; // the opening view, kept while the frame settles to its size, until you scroll or zoom
 let chart, series, marks, kind, fitKey, priceLines = [], name = '', lastPrice = '', history = false, shown = [], asked = null, busy = false;
 
-const showPrice = price => { legend.innerHTML = ''; legend.append(name + ' '); const b = document.createElement('strong');
-  b.textContent = price; legend.append(b); };
+// the legend: the name and price; over a candle also its open, high, low, close and change from the open
+const showPrice = (price, bar) => {
+  legend.innerHTML = '';
+  legend.append(name + ' ');
+  const b = document.createElement('strong');
+  b.textContent = price;
+  legend.append(b);
+  if (!bar || bar.open === undefined) return;
+  const row = document.createElement('div');
+  row.className = 'ohlc';
+  const up = bar.close >= bar.open, chg = bar.close - bar.open;
+  for (const [k, v] of [['O', bar.open], ['H', bar.high], ['L', bar.low], ['C', bar.close]]) {
+    const s = document.createElement('span');
+    s.append(k + ' ');
+    const n = document.createElement('b');
+    n.textContent = v.toFixed(2);
+    n.style.color = up ? '#16a34a' : '#dc2626';
+    s.append(n);
+    row.append(s);
+  }
+  const c = document.createElement('span');
+  c.textContent = `${chg >= 0 ? '+' : ''}${chg.toFixed(2)} (${chg >= 0 ? '+' : ''}${(chg / bar.open * 100).toFixed(2)}%)`;
+  c.style.color = up ? '#16a34a' : '#dc2626';
+  row.append(c);
+  legend.append(row);
+};
 
 function render(a) {
   box.style.height = `${a.height}px`;
@@ -51,7 +78,7 @@ function render(a) {
     // the legend shows the price at the cursor (the last price when the cursor is off the chart)
     chart.subscribeCrosshairMove(p => {
       const d = p.time && series ? p.seriesData.get(series) : null;
-      showPrice(d ? (d.value !== undefined ? d.value : d.close).toFixed(2) : lastPrice);
+      showPrice(d ? (d.value !== undefined ? d.value : d.close).toFixed(2) : lastPrice, d);
     });
     liveBtn.onclick = () => chart.timeScale().scrollToRealTime();
     for (const ev of ['pointerdown', 'wheel', 'touchstart']) box.addEventListener(ev, () => { fitView = null; }, { passive: true });
