@@ -58,8 +58,9 @@ const boxPrimitive = {
     if ([x1, x2, y1, y2].some(v => v === null)) return;
     target.useBitmapCoordinateSpace(({ context: g, horizontalPixelRatio: h, verticalPixelRatio: v }) => {
       const x = (x1 - half) * h, w = (x2 - x1 + 2 * half) * h, y = Math.min(y1, y2) * v, ht = Math.max(1, Math.abs(y2 - y1) * v);
-      g.globalAlpha = 0.25; g.fillStyle = gap.color; g.fillRect(x, y, w, ht);
-      g.globalAlpha = 0.9; g.strokeStyle = gap.color; g.lineWidth = h; g.strokeRect(x, y, w, ht);
+      // a see-through body between two solid lines: the gap's top and bottom
+      g.globalAlpha = 0.2; g.fillStyle = gap.color; g.fillRect(x, y, w, ht);
+      g.globalAlpha = 1; g.fillRect(x, y - v, w, 2 * v); g.fillRect(x, y + ht - v, w, 2 * v);
     });
   } }) }],
 };
@@ -155,6 +156,9 @@ function render(a) {
   priceLines.forEach(l => series.removePriceLine(l));
   priceLines = (a.lines || []).map(l => series.createPriceLine({
     price: l.price, color: l.color, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: true, title: l.title }));
+  // the picked gap's top and bottom prices on the axis (its lines are drawn by boxPrimitive, only where the gap is)
+  if (a.box) for (const [p, t] of [[a.box.top, 'FVG top'], [a.box.bottom, 'FVG bottom']])
+    priceLines.push(series.createPriceLine({ price: p, color: a.box.color, lineVisible: false, axisLabelVisible: true, title: t }));
   if (fitKey !== a.fit_key && d.length) { // new stock, style or range: open on the range (or show everything)
     fitKey = a.fit_key;
     const from = a.view_from, to = d[d.length - 1].time;
