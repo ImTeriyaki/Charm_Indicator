@@ -23,6 +23,7 @@ CT = ZoneInfo("America/Chicago")  # times shown on screen are Central (always on
 GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b6d4"
 WALL, PREV, PRE = "#a855f7", "#0ea5e9", "#f97316"  # Call/Put Wall, yesterday's levels, pre-market levels
 SWEEP = "sweeps"  # the Sweeps toggle (arrows on the candles, not a line)
+FVG = "fvg"  # the FVG toggle (each gap's top and bottom, green or red)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 st.set_page_config(page_title="Teriyaki Stock Dashboard", layout="wide")
@@ -263,6 +264,10 @@ LINE_TIPS = {
               "and closed back below (often turns down), a green arrow below one that poked under a low and closed "
               "back above (often turns up). A light circle means the candle is still open: a possible sweep, "
               "confirmed if it closes back inside.",
+    "FVG": "Fair value gaps: price zones that barely traded because one candle jumped past the candles around it. "
+           "Green = bullish gap below price (price often dips back into it, then bounces UP); red = bearish gap above "
+           "(price often rallies back into it, then turns DOWN). Each shows the part still unfilled; a gap price has "
+           "traded all the way through disappears. Today's 5 newest, on the chart's bar size.",
     "Pre-market H/L": "Orange. The 3:00 to 8:30 a.m. Central range. Breakouts often pause at these; holding beyond "
                       "one is a sign of strength (above) or weakness (below).",
 }
@@ -742,7 +747,7 @@ def w_levels(c, width):
 # level lines are told apart by their color, so the toggles map names to colors
 LINE_COLORS = {"Anchor": [GOLD], "Magnet": [PINK], "Flip": [CYAN], "Charm strikes": [GREEN, RED],
                "Opening range": ["#2563eb"], "Price": ["#6b7280"], "Call/Put walls": [WALL],
-               "Yesterday H/L/C": [PREV], "Pre-market H/L": [PRE], "Sweeps": [SWEEP]}
+               "Yesterday H/L/C": [PREV], "Pre-market H/L": [PRE], "Sweeps": [SWEEP], "FVG": [FVG]}
 
 
 def visible_colors():
@@ -1031,6 +1036,12 @@ def price_panel(c, width):
     height = 280 if compact else 380
     cd = pd.concat(candles).dropna(subset=["open", "close"])
     markers = sweep_markers(find_sweeps(c, cd, minutes)) if SWEEP in visible else []
+    if FVG in visible and minutes and not cd.empty:  # closed bars only: the open bar can still close the gap it seems to make
+        # shortcut: drawn as two full-width lines, not a box starting at the gap; a box needs a chart plugin
+        done = cd if cd["time"].iloc[-1] + pd.Timedelta(minutes=minutes) <= pd.Timestamp.now(tz=NY).tz_localize(None)             else cd.iloc[:-1]
+        for g in sweeps.fair_value_gaps(done):
+            col, arrow = ("#22c55e", "▲") if g["side"] == "bullish" else ("#ef4444", "▼")
+            levels += [(g["top"], f"FVG {arrow} top", col), (g["bottom"], f"FVG {arrow} bottom", col)]
     opts = dict(lines=levels, height=height, history=True, view_from=view_from, intraday=bool(minutes),
                 markers=markers)
     if style == "Candles":

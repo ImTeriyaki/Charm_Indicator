@@ -102,3 +102,42 @@ def detect(bars, levels, forming=False, swing=True):
             seen[k] = s
             keep.append(s)
     return keep
+
+
+def fair_value_gaps(bars, min_pct=0.02, keep=5):
+    """Unfilled fair value gaps in the newest session of closed bars (oldest first).
+
+    Bullish: bar i's low is above bar i-2's high (the zone between barely traded on the way up); bearish: bar i's
+    high is below bar i-2's low. Later bars that trade into a gap shrink it to the part still untouched; a gap traded
+    all the way through is filled and dropped. Gaps under min_pct of price are ignored. Returns the `keep` newest:
+    dicts with time (the middle bar), side ("bullish"/"bearish"), top, bottom.
+    """
+    if bars is None or len(bars) < 3:
+        return []
+    bars = bars.reset_index(drop=True)
+    day = bars["time"].dt.date.iloc[-1]
+    hi, lo = bars["high"].to_numpy(), bars["low"].to_numpy()
+    out = []
+    for i in range(2, len(bars)):
+        if bars.at[i - 2, "time"].date() != day:  # all three bars today: the overnight jump is not an FVG
+            continue
+        if lo[i] > hi[i - 2]:
+            gap = dict(time=bars.at[i - 1, "time"], side="bullish", top=float(lo[i]), bottom=float(hi[i - 2]))
+        elif hi[i] < lo[i - 2]:
+            gap = dict(time=bars.at[i - 1, "time"], side="bearish", top=float(lo[i - 2]), bottom=float(hi[i]))
+        else:
+            continue
+        small = lambda: (gap["top"] - gap["bottom"]) / gap["bottom"] * 100 < min_pct
+        if small():
+            continue
+        for j in range(i + 1, len(bars)):  # later bars eat into it from the side price comes back from
+            if gap["side"] == "bullish":
+                gap["top"] = min(gap["top"], lo[j])
+            else:
+                gap["bottom"] = max(gap["bottom"], hi[j])
+            if gap["top"] <= gap["bottom"]:
+                break
+        gap["top"], gap["bottom"] = float(gap["top"]), float(gap["bottom"])
+        if not small():  # what is left, if not (nearly) filled
+            out.append(gap)
+    return out[-keep:]

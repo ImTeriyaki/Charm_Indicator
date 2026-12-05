@@ -120,6 +120,8 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   the recent average, and Held or Failed over the next 6 bars. It uses the price chart's bar size (5-minute for
   longer bars) and live trades, so a sweep forming on the open bar shows as Possible. Turn on **Sweeps** above
   the price chart for arrows on the candles.
+- **FVG** toggle above the price chart: today's 5 newest unfilled fair value gaps (`sweeps.fair_value_gaps`), each as
+  a top and bottom line, green for bullish and red for bearish, shrinking as price trades back into them.
 - **Support and resistance** widget: the Call Wall (most call gamma at or above price) and Put Wall (most put gamma
   at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low from
   Alpaca. Above price = resistance, below = support.
