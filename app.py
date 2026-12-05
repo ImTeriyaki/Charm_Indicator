@@ -347,9 +347,9 @@ ticker = st.session_state.get("view")  # None until a stock is picked: the page 
 
 
 def gradient_title(where, text, size="clamp(2rem, 5vw, 3rem)"):
-    # deep to bright orange: the page background (pagebg.js) is a light lavender in both themes
+    # orange to cream: the page background (pagebg.js) is black in both themes
     where.html(TITLE_HTML.replace("TEXT", html.escape(text)).replace("SIZE", size).replace(
-        "GRADIENT", "#9a3412, #ea580c, #f97316, #ea580c, #9a3412"))
+        "GRADIENT", "#ff5f00, #ffb347, #fff1dc, #ffb347, #ff5f00"))
 
 
 if ticker is None:

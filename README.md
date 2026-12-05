@@ -8,7 +8,7 @@ Files:
 - `charm.py`: Black-Scholes delta and charm math (`python charm.py` runs its self-check)
 - `data.py`: data sources (Alpaca for stock prices and, by default, option chains; Tradytics or Yahoo as other chain sources; Yahoo for ticker search)
 - `live.py`: Alpaca real-time trades websocket (IEX feed) for the live price and the price chart, with reconnects
-- `pagebg.js`: the page background, a blue polka-dot pattern (CSS at the bottom of the file), with a solid panel behind each widget box
+- `pagebg.js`: the page background, black with orange dots (CSS at the bottom of the file), with a solid panel behind each widget box
 - `borderglow.js`: the orange edge glow that follows the cursor on each widget box (React Bits' BorderGlow)
 - `magicbento.js`: the spotlight, edge glow, tilt on hover (React Bits' MagicBento; no entrance animations) on the home cards and on the stock page's bento tiles of numbers. Status notes on the stock page are small labels under the title; hover one for the full text.
 - `markettimer.js`: the market timer under the menu bar (React Bits' Counter digits; holiday list at the top)
