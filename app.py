@@ -882,7 +882,8 @@ RANGES = {"1D": ("5m", None, ["1m", "5m", "15m", "30m", "1h"]),
           "YTD": ("1D", "ytd", ["1h", "4h", "1D", "1W"]),
           "1Y": ("1D", 366, ["1h", "4h", "1D", "1W"]),
           "5Y": ("1W", 5 * 366, ["1D", "1W"])}
-STEPS = {"Auto": None, "$1": 1, "$5": 5, "$10": 10, "$25": 25, "$50": 50, "$100": 100}  # price-side label steps
+# price-side label steps: the smallest step; zooming out grows it (0.50, 1, 2.50, 5, 10...) so labels never crowd
+STEPS = {"Auto": None, "$0.10": 0.1, "$0.25": 0.25, "$0.50": 0.5, "$1": 1, "$5": 5, "$10": 10, "$50": 50}
 FIRST_DAY = dt.date(2016, 1, 1)  # Alpaca's free history starts in 2016
 MAX_BARS = 20_000  # stop loading older bars past this
 
@@ -984,10 +985,10 @@ def price_panel(c, width):
                                   label_visibility="collapsed", help="Bar size") or default_iv
         style = st.segmented_control("Chart style", ["Line", "Candles"], default="Candles", key="px_style",
                                      label_visibility="collapsed") or "Candles"
-        step = STEPS[st.selectbox("Price steps", list(STEPS), index=list(STEPS).index("$50"), key="px_step",
+        step = STEPS[st.selectbox("Price steps", list(STEPS), index=list(STEPS).index("$0.50"), key="px_step",
                                   label_visibility="collapsed", width=100,
-                                  help="Price labels at every multiple of this (700, 750, 800...). When fewer than "
-                                       "two fit in view, the chart picks its own labels.")]
+                                  help="Price labels at every multiple of this (728.00, 728.50, 729.00...). Zoom "
+                                       "out and the step grows (1, 2.50, 5, 10...) so the labels never crowd.")]
     tf, minutes = INTERVALS[iv]
     steps_key = f"px_steps_{ticker}_{rng}_{iv}"
     steps = st.session_state.get(steps_key, 1)  # scrolling to the left edge loads one more range's worth

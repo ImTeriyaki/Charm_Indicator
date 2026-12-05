@@ -43,16 +43,23 @@ try { auto = localStorage.getItem('lw-auto') !== 'off'; } catch (e) {} // rememb
 autoBtn.setAttribute('aria-pressed', auto);
 // Auto on: the price axis follows the bars in view; off: it stays where it is
 const fitPrice = () => chart.priceScale('right').applyOptions({ autoScale: auto });
-// price steps: labels on the price side at every multiple of a.step (e.g. 700, 750, 800); the chart's own labels
-// come back whenever fewer than two multiples are in view (a one-day SPY chart spans only about $10)
+// price steps: labels on the price side at every multiple of a.step (e.g. 728.00, 728.50, 729.00). The step grows
+// with the zoom so labels never crowd: from the base it goes 1x, 2x, 5x, 10x, 20x, 50x... (0.50, 1, 2.50, 5, 10,
+// 25, 50...) until labels are at least GAP pixels apart. The chart's own labels come back only when the range in
+// view is smaller than two base steps.
 let step = null, stepLines = [], stepKey = '', ink = 'black';
 const applySteps = () => {
   if (!series || !chart) return;
   const h = chart.paneSize().height;
   const hi = series.coordinateToPrice(0), lo = series.coordinateToPrice(h);
   const marks = [];
-  if (step && hi !== null && lo !== null)
-    for (let k = Math.ceil(lo / step); k * step <= hi && marks.length !== 200; k++) marks.push(k * step);
+  if (step && hi !== null && lo !== null && hi > lo) {
+    const GAP = 30, perPx = (hi - lo) / h;
+    let s = step;
+    for (let i = 0; s / perPx < GAP && i !== 40; i++) s = step * [1, 2, 5][(i + 1) % 3] * Math.pow(10, Math.floor((i + 1) / 3));
+    s = Math.round(s * 1e6) / 1e6;
+    for (let k = Math.ceil(lo / s); k * s <= hi && marks.length !== 200; k++) marks.push(Math.round(k * s * 1e6) / 1e6);
+  }
   const custom = marks.length >= 2;
   chart.priceScale('right').applyOptions({ textColor: custom ? 'rgba(0, 0, 0, 0)' : ink });
   const key = custom ? `${marks.join(',')}|${ink}` : '';
