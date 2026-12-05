@@ -29,11 +29,11 @@
       opacity: 0.8;
       background-image: repeating-linear-gradient(to right, transparent 0, transparent 1.6666666666666667px, #000 1.6666666666666667px, #000 5px, transparent 5px, transparent 6.666666666666667px),
         repeating-linear-gradient(to bottom, transparent 0, transparent 1.6666666666666667px, #000 1.6666666666666667px, #000 5px, transparent 5px, transparent 6.666666666666667px),
-        linear-gradient(to bottom, #f97316 0.6px, transparent 0.6px),
-        linear-gradient(to right, #f97316 0.6px, transparent 0.6px);
+        linear-gradient(to bottom, #f97316 1px, transparent 1px),
+        linear-gradient(to right, #f97316 1px, transparent 1px);
       background-size: 100% 100%, 100% 100%, 20px 20px, 20px 20px;
       background-position: 0 0, 0 0, 0 -0.2px, -0.2px 0;
-      filter: blur(0.6px);
+      filter: blur(0.4px);
     }`;
   document.head.appendChild(style);
 })();
