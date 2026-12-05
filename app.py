@@ -311,24 +311,20 @@ def pack(items):
         yield row
 
 
-# page titles in React Bits' GradientText style: an orange gradient that drifts across the letters, with a soft glow
+# page titles in React Bits' GradientText style: an orange gradient that drifts across the letters (no glow)
 TITLE_HTML = """<style>
 .gradient-text { position: relative; display: inline-flex; align-items: center; justify-content: center; max-width: 100%;
-  isolation: isolate; --gt-glow: 0.55;
+  isolation: isolate;
   --gt-gradient: linear-gradient(90deg, GRADIENT); }
 .gradient-text__inner { position: relative; display: inline-block; }
-.gradient-text__content, .gradient-text__glow {
+.gradient-text__content { display: inline-block;
   background-image: var(--gt-gradient); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent; animation: gt-move 8s ease-in-out infinite alternate; }
-.gradient-text__content { display: inline-block; }
-.gradient-text__glow { position: absolute; inset: 0; z-index: -1; filter: blur(0.3em) saturate(1.4); opacity: var(--gt-glow);
-  pointer-events: none; user-select: none; }
 @keyframes gt-move { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
 .home-title { text-align: center; font-size: SIZE; font-weight: 700; line-height: 1.2; padding: 0.25rem 0; }
 </style>
 <div class="home-title" role="heading" aria-level="1"><span class="gradient-text"><span class="gradient-text__inner">
-<span class="gradient-text__content">TEXT</span>
-<span class="gradient-text__glow" aria-hidden="true">TEXT</span></span></span></div>"""
+<span class="gradient-text__content">TEXT</span></span></span></div>"""
 
 
 # orange magnifier for the closed search bar, URL-encoded for a CSS data URL
