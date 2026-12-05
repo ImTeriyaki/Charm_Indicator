@@ -54,7 +54,7 @@ const applySteps = () => {
   const hi = series.coordinateToPrice(0), lo = series.coordinateToPrice(h);
   const marks = [];
   if (step && hi !== null && lo !== null && hi > lo) {
-    const GAP = 30, perPx = (hi - lo) / h;
+    const GAP = 24, perPx = (hi - lo) / h;
     let s = step;
     for (let i = 0; s / perPx < GAP && i !== 40; i++) s = step * [1, 2, 5][(i + 1) % 3] * Math.pow(10, Math.floor((i + 1) / 3));
     s = Math.round(s * 1e6) / 1e6;
@@ -112,7 +112,7 @@ function render(a) {
     });
     liveBtn.onclick = () => chart.timeScale().scrollToRealTime();
     for (const ev of ['pointerdown', 'wheel', 'touchstart']) box.addEventListener(ev, () => { fitView = null; }, { passive: true });
-    box.addEventListener('pointerup', () => requestAnimationFrame(applySteps)); // after dragging the price side
+    setInterval(applySteps, 250); // catches every zoom, drag of the price side and live update (cheap: no change, no work)
     new ResizeObserver(() => { if (fitView) requestAnimationFrame(() => fitView && fitView()); }).observe(box);
     autoBtn.onclick = () => {
       auto = !auto;
