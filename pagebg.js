@@ -1,5 +1,5 @@
-// Page background: black with orange dots, 20 px apart and every other row shifted (the polka-dot CSS the user
-// supplied, recolored), on a fixed layer behind the whole page. Still: nothing moves.
+// Page background: a grid of fine dashed orange lines, 20 px apart, on black (the CSS the user supplied, recolored
+// from lavender and blue), slightly blurred, on a fixed layer behind the whole page. Still: nothing moves.
 // Streamlit paints its theme color on the app; that color moves to the page body (borderglow.js and themeswitch.js
 // read it there), the app is made see-through so the pattern shows, and each widget box gets a mostly solid panel of
 // the theme color so charts and text stay readable.
@@ -24,12 +24,16 @@
     ${isLight ? `[data-testid="stMain"] :is([data-testid="stCaptionContainer"], [data-testid="stMarkdownContainer"] p):not([class*="st-key-widget_"] *, button *, [data-testid="stSidebar"] *) { color: #e5e7eb !important; }` : ''}
     .chip { background: color-mix(in srgb, var(--c) 14%, rgb(${rgb.join(',')})) !important; }
     body::before {
-      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      content: ""; position: fixed; inset: -4px; z-index: -1; pointer-events: none; /* -4px: the blur has no pale edge */
       background-color: #000;
-      background-image: radial-gradient(rgba(249, 115, 22, 0.6) 1.5px, transparent 1.5px),
-        radial-gradient(rgba(249, 115, 22, 0.6) 1.5px, transparent 1.5px);
-      background-size: 20px 20px;
-      background-position: 0 0, 10px 10px;
+      opacity: 0.8;
+      background-image: repeating-linear-gradient(to right, transparent 0, transparent 1.6666666666666667px, #000 1.6666666666666667px, #000 5px, transparent 5px, transparent 6.666666666666667px),
+        repeating-linear-gradient(to bottom, transparent 0, transparent 1.6666666666666667px, #000 1.6666666666666667px, #000 5px, transparent 5px, transparent 6.666666666666667px),
+        linear-gradient(to bottom, #f97316 0.6px, transparent 0.6px),
+        linear-gradient(to right, #f97316 0.6px, transparent 0.6px);
+      background-size: 100% 100%, 100% 100%, 20px 20px, 20px 20px;
+      background-position: 0 0, 0 0, 0 -0.2px, -0.2px 0;
+      filter: blur(0.6px);
     }`;
   document.head.appendChild(style);
 })();
