@@ -1166,8 +1166,8 @@ def sweeps_panel(c):
     arrow = "▼ Bearish" if last["side"] == "bearish" else "▲ Bullish"
     when = lambda t: f"{pd.Timestamp(t).tz_localize(NY).tz_convert(CT):%H:%M} CT"
     kind = {"possible": "info", "watching": "info", "held": "success", "failed": "muted"}[last["status"]]
-    chips((kind, f"Latest: {arrow} sweep of {last['name']} {last['level']:,.2f} at {when(last['time'])} "
-                 f"({last['status']})"),
+    chips((kind, f"Latest: {arrow} sweep of {last['name']} {last['level']:,.2f} at {when(last['time'])} · "
+                 f"{last['status'].capitalize()}", WIDGET_TIPS["sweeps"]),
           ("muted", f"{len(found)} today · {iv} bars"))
     rows = [{"Time": when(s["time"]), "Sweep": "▼ Bearish" if s["side"] == "bearish" else "▲ Bullish",
              "Level": s["name"] + (f" (+{', '.join(s['also'])})" if s.get("also") else ""),
