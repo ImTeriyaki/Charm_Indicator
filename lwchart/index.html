@@ -11,8 +11,11 @@
 <style>
   html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Source Sans Pro", sans-serif; }
   #c { position: relative; width: 100%; }
-  #legend { position: absolute; left: 12px; top: 12px; z-index: 3; font-size: 14px; line-height: 18px;
-            font-weight: 300; pointer-events: none; }
+  /* a see-through backing (dark or light, set with the theme) so the text reads over the candles */
+  #legend { position: absolute; left: 8px; top: 8px; z-index: 3; font-size: 14px; line-height: 18px;
+            font-weight: 300; pointer-events: none; padding: 5px 9px; border-radius: 8px;
+            background: var(--legend-bg, rgba(15, 15, 18, 0.62)); box-shadow: 0 0 0 1px var(--legend-edge, rgba(255, 255, 255, 0.08));
+            -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
   #legend .ohlc { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 2px; font-size: 12.5px;
                   font-variant-numeric: tabular-nums; }
   #legend .ohlc b { font-weight: 600; }
@@ -144,6 +147,8 @@ function render(a) {
   const last = a.data[a.data.length - 1];
   lastPrice = last ? (last.value !== undefined ? last.value : last.close).toFixed(2) : '';
   legend.style.color = ink;
+  legend.style.setProperty('--legend-bg', a.dark ? 'rgba(15, 15, 18, 0.62)' : 'rgba(255, 255, 255, 0.78)');
+  legend.style.setProperty('--legend-edge', a.dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)');
   showPrice(lastPrice);
   setTimeout(() => { busy = false; }, 300); // the chart reports view changes a moment later
   send('streamlit:setFrameHeight', { height: a.height });
