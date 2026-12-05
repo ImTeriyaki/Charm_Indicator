@@ -16,11 +16,13 @@ from streamlit_searchbox import st_searchbox
 import charm
 import data
 import live
+import sweeps
 
 NY = ZoneInfo("America/New_York")  # the market's clock: sessions, bars, expirations
 CT = ZoneInfo("America/Chicago")  # times shown on screen are Central (always one hour behind New York)
 GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b6d4"
 WALL, PREV, PRE = "#a855f7", "#0ea5e9", "#f97316"  # Call/Put Wall, yesterday's levels, pre-market levels
+SWEEP = "sweeps"  # the Sweeps toggle (arrows on the candles, not a line)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 st.set_page_config(page_title="Teriyaki Stock Dashboard", layout="wide")
@@ -162,6 +164,7 @@ WIDGETS = {
     "live": "Live price (Alpaca)",
     "price": "Price chart with levels",
     "levels": "Anchor, Magnet and Flip",
+    "sweeps": "Liquidity sweeps",
     "sr": "Support and resistance",
     "charm": "Charm exposure by strike",
     "table": "Largest charm strikes",
@@ -178,6 +181,11 @@ WIDGET_TIPS = {
              "the little i on each one to see what it means.",
     "levels": "Where dealer hedging is heaviest, and whether it pulls price in (Magnet) or lets it run (Repel). "
               "These describe how price tends to move near each strike, not which way it will go.",
+    "sweeps": "Times today when price poked just past a key level, set off the stop orders resting there, and closed "
+              "back inside. After a bearish sweep (above a high) price often turns DOWN, away from the level; after "
+              "a bullish sweep (below a low) it often turns UP. Held = no close back beyond the level in the next 6 "
+              "bars; failed = there was one, so the move may be a real breakout instead. A clue, not a signal by "
+              "itself. Uses the price chart's bar size (5-minute when the chart shows longer bars).",
     "sr": "Prices where moves often pause or turn: option walls plus yesterday's and the pre-market's highs and lows.",
     "charm": "Charm per strike: how much hedging the passing of time forces there. Green is positive, red negative, "
              "from the option owners' side. The tallest bars matter most, mostly in the afternoon.",
@@ -251,12 +259,16 @@ LINE_TIPS = {
                       "below acts as a floor (price tends to bounce). A clean break through either can run further.",
     "Yesterday H/L/C": "Sky blue. Yesterday's high, low and close. Price often pauses or turns at the high and low; "
                        "breaking one and holding beyond it often keeps going.",
+    "Sweeps": "Arrows on the candles where price swept a level: a red arrow above a candle that poked above a high "
+              "and closed back below (often turns down), a green arrow below one that poked under a low and closed "
+              "back above (often turns up). A light circle means the candle is still open: a possible sweep, "
+              "confirmed if it closes back inside.",
     "Pre-market H/L": "Orange. The 3:00 to 8:30 a.m. Central range. Breakouts often pause at these; holding beyond "
                       "one is a sign of strength (above) or weakness (below).",
 }
 SIZES = {"Small": 4, "Medium": 6, "Large": 8, "Full": 12}  # out of 12 columns per row
 DEFAULT_LAYOUT = [("summary", "Full"), ("favorites", "Small"), ("live", "Large"), ("price", "Full"),
-                  ("levels", "Full"), ("sr", "Full"), ("charm", "Full"), ("table", "Full"), ("guide", "Full")]
+                  ("sweeps", "Full"), ("levels", "Full"), ("sr", "Full"), ("charm", "Full"), ("table", "Full"), ("guide", "Full")]
 
 
 def load_layout():
@@ -735,7 +747,7 @@ def w_levels(c, width):
 # level lines are told apart by their color, so the toggles map names to colors
 LINE_COLORS = {"Anchor": [GOLD], "Magnet": [PINK], "Flip": [CYAN], "Charm strikes": [GREEN, RED],
                "Opening range": ["#2563eb"], "Price": ["#6b7280"], "Call/Put walls": [WALL],
-               "Yesterday H/L/C": [PREV], "Pre-market H/L": [PRE]}
+               "Yesterday H/L/C": [PREV], "Pre-market H/L": [PRE], "Sweeps": [SWEEP]}
 
 
 def visible_colors():
@@ -827,12 +839,13 @@ _lwchart = components.declare_component("lwchart", path=os.path.join(HERE, "lwch
 
 
 def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fit_key="", history=False,
-             view_from=None, intraday=True):
+             view_from=None, intraday=True, markers=()):
     """TradingView Lightweight Charts (lwchart/index.html): a blue area or candles, no grid, price legend on hover.
     df has time (New York wall time) and close, plus open/high/low for candles; lines are (price, label, color).
     New bars stream into the chart in place. With history, scrolling near the left edge asks for older bars:
     returns True when the chart wants them. view_from (New York wall time) is where a new chart's view starts
-    (otherwise it shows everything); intraday=False hides times of day on the axis (daily and weekly bars)."""
+    (otherwise it shows everything); intraday=False hides times of day on the axis (daily and weekly bars).
+    markers: Lightweight Charts series markers (arrows on bars), each with a New York wall time."""
     # the chart reads times as UTC, so wall time passed as if it were UTC shows unchanged; intraday times are shown
     # in Central (daily and weekly bars keep their New York date)
     def shown(t):
@@ -848,6 +861,7 @@ def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fi
     asked = _lwchart(data=recs, kind=kind, name=name, height=height, dark=not LIGHT, seconds=seconds, fit_key=fit_key,
              history=history, view_from=None if view_from is None else epoch(shown(pd.Series([view_from])).iloc[0]),
              intraday=intraday,
+             markers=[{**m, "time": epoch(shown(pd.Series([m["time"]])).iloc[0])} for m in markers],
              # the axis tag already shows each line's price, so its label drops the number ("OR high 739.27" -> "OR high")
              lines=[{"price": float(y), "title": re.sub(r"\s[-+$\d,.]+$", "", t), "color": col} for y, t, col in lines],
              key=key, default=None)
@@ -881,7 +895,86 @@ def merge_bars(df, minutes):
     since_open = df["time"].dt.hour * 60 + df["time"].dt.minute - 570
     start = df["time"].dt.normalize() + pd.to_timedelta(570 + since_open // minutes * minutes, unit="min")
     return (df.assign(time=start).groupby("time", as_index=False)
-            .agg(open=("open", "first"), high=("high", "max"), low=("low", "min"), close=("close", "last")))
+            .agg(open=("open", "first"), high=("high", "max"), low=("low", "min"), close=("close", "last"),
+                 **({"volume": ("volume", "sum")} if "volume" in df else {})))
+
+
+def with_live(hist, tf, minutes):
+    """The chart's bars plus Alpaca stream trades: ([close-only frames], [candle frames]). Up to 30-minute bars: new
+    bars (or points every 15 seconds on the line) after the last one; longer bars: the trades move the newest bar
+    (its close, high and low) in place."""
+    lines, candles = [hist[["time", "close"]]], [hist]
+    keys = data.alpaca_keys()
+    if not keys or hist.empty:
+        return lines, candles
+    feed = live_feed(keys)
+    symbol = data.alpaca_symbol(ticker)
+    feed.watch(symbol)
+    ticks = pd.DataFrame(list(feed.ticks.get(symbol, [])), columns=["ms", "close", "volume"])
+    if not ticks.empty:
+        ticks["time"] = pd.to_datetime(ticks["ms"], unit="ms", utc=True).dt.tz_convert(NY).dt.tz_localize(None)
+        tod = ticks["time"].dt.time  # the bars are regular hours only, so pre-market and after-hours trades stay out
+        ticks = ticks[(tod >= dt.time(9, 30)) & (tod < dt.time(16))]
+    t0 = hist["time"].iloc[-1]
+    length = (pd.Timedelta(minutes=minutes) if minutes else pd.Timedelta(days=7 if tf == "1Week" else 1))
+    if not ticks.empty:  # newest bar: the trades inside it move its close, high and low
+        inside = ticks[(ticks["time"] >= t0) & (ticks["time"] < t0 + length)]["close"]
+        if not inside.empty:
+            i = hist.index[-1]
+            hist = hist.copy()
+            hist.loc[i, ["close", "high", "low"]] = [inside.iloc[-1], max(hist.at[i, "high"], inside.max()),
+                                                     min(hist.at[i, "low"], inside.min())]
+            lines, candles = [hist[["time", "close"]]], [hist]
+    if not ticks.empty and minutes and minutes <= 30:  # and new bars after it, from trades in today's session
+        after = ticks[(ticks["time"] >= t0 + length) & (ticks["time"].dt.date == t0.date())]
+        live_ = after.set_index("time")["close"].resample("15s").last().dropna().reset_index()
+        if not live_.empty:  # start the live line at the last bar so the two connect
+            lines.append(pd.concat([hist[["time", "close"]].tail(1), live_]))
+        new = after.set_index("time")["close"].resample(f"{minutes}min").ohlc()
+        new["volume"] = after.set_index("time")["volume"].resample(f"{minutes}min").sum()
+        candles.append(new.dropna(subset=["close"]).reset_index())
+    return lines, candles
+
+
+def find_sweeps(c, cd, minutes):
+    """Liquidity sweeps (sweeps.py) in today's session of the candles cd, against yesterday's high and low, the
+    pre-market high and low, the opening range (from 9:45), the Call and Put Walls and swing highs and lows."""
+    if not minutes or cd.empty:
+        return []  # daily and weekly bars: sweeps are an intraday idea
+    day = cd["time"].dt.date.max()
+    dl = day_levels(ticker)
+    levels = [(dl.get("prev_high"), "Yesterday's high", None), (dl.get("prev_low"), "Yesterday's low", None)]
+    if dl.get("day") == day:
+        levels += [(dl.get("pre_high"), "Pre-market high", None), (dl.get("pre_low"), "Pre-market low", None)]
+    today = cd[cd["time"].dt.date == day]
+    orb = today[(today["time"].dt.time >= dt.time(9, 30)) & (today["time"].dt.time < dt.time(9, 45))]
+    if not orb.empty and minutes <= 15:
+        after = pd.Timestamp.combine(day, dt.time(9, 45))
+        levels += [(orb["high"].max(), "Opening range high", after), (orb["low"].min(), "Opening range low", after)]
+    levels += [(c.get("call_wall"), "Call Wall", None), (c.get("put_wall"), "Put Wall", None)]
+    # the previous session too, for its swing highs and lows
+    days = sorted(cd["time"].dt.date.unique())[-2:]
+    recent = cd[cd["time"].dt.date.isin(days)]
+    now = pd.Timestamp.now(tz=NY).tz_localize(None)
+    forming = recent["time"].iloc[-1] + pd.Timedelta(minutes=minutes) > now
+    return sweeps.detect(recent, levels, forming=forming)
+
+
+def sweep_markers(found):
+    """Chart arrows: a red arrow above a bearish sweep's candle, a green one below a bullish one; a hollow-looking
+    circle while the candle is still open (a possible sweep)."""
+    out = []
+    for s in found:
+        bear, maybe = s["side"] == "bearish", s["status"] == "possible"
+        out.append({"time": s["time"], "position": "aboveBar" if bear else "belowBar",
+                    "color": ("#fca5a5" if bear else "#86efac") if maybe else ("#ef4444" if bear else "#22c55e"),
+                    "shape": "circle" if maybe else ("arrowDown" if bear else "arrowUp"),
+                    "text": ("Sweep? " if maybe else "Sweep ") + SHORT.get(s["name"], s["name"])})
+    return out
+
+
+SHORT = {"Yesterday's high": "PDH", "Yesterday's low": "PDL", "Pre-market high": "PM high", "Pre-market low": "PM low",
+         "Opening range high": "OR high", "Opening range low": "OR low"}
 
 
 @st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh: new trades go into the chart
@@ -927,34 +1020,7 @@ def price_panel(c, width):
     lines = [hist[["time", "close"]]]
     candles = [hist]
 
-    # live part: Alpaca stream trades. Up to 30-minute bars: new bars (or points every 15 seconds on the line) after
-    # the last one; longer bars: the trades move the newest bar (its close, high and low) in place
-    keys = data.alpaca_keys()
-    if keys and not hist.empty:
-        feed = live_feed(keys)
-        symbol = data.alpaca_symbol(ticker)
-        feed.watch(symbol)
-        ticks = pd.DataFrame(list(feed.ticks.get(symbol, [])), columns=["ms", "close", "volume"])
-        if not ticks.empty:
-            ticks["time"] = pd.to_datetime(ticks["ms"], unit="ms", utc=True).dt.tz_convert(NY).dt.tz_localize(None)
-            tod = ticks["time"].dt.time  # the bars are regular hours only, so pre-market and after-hours trades stay out
-            ticks = ticks[(tod >= dt.time(9, 30)) & (tod < dt.time(16))]
-        t0 = hist["time"].iloc[-1]
-        length = (pd.Timedelta(minutes=minutes) if minutes else pd.Timedelta(days=7 if tf == "1Week" else 1))
-        if not ticks.empty:  # newest bar: the trades inside it move its close, high and low
-            inside = ticks[(ticks["time"] >= t0) & (ticks["time"] < t0 + length)]["close"]
-            if not inside.empty:
-                i = hist.index[-1]
-                hist = hist.copy()
-                hist.loc[i, ["close", "high", "low"]] = [inside.iloc[-1], max(hist.at[i, "high"], inside.max()),
-                                                         min(hist.at[i, "low"], inside.min())]
-                lines, candles = [hist[["time", "close"]]], [hist]
-        if not ticks.empty and minutes and minutes <= 30:  # and new bars after it, from trades in today's session
-            after = ticks[(ticks["time"] >= t0 + length) & (ticks["time"].dt.date == t0.date())]
-            live = after.set_index("time")["close"].resample("15s").last().dropna().reset_index()
-            if not live.empty:  # start the live line at the last bar so the two connect
-                lines.append(pd.concat([hist[["time", "close"]].tail(1), live]))
-            candles.append(after.set_index("time")["close"].resample(f"{minutes}min").ohlc().dropna().reset_index())
+    lines, candles = with_live(hist, tf, minutes)
     data_ = pd.concat(lines)
     if data_.empty:
         return st.caption("No price data yet.")
@@ -968,9 +1034,11 @@ def price_panel(c, width):
     visible = visible_colors()
     levels = [lv for lv in levels if lv[2] in visible]
     height = 280 if compact else 380
-    opts = dict(lines=levels, height=height, history=True, view_from=view_from, intraday=bool(minutes))
+    cd = pd.concat(candles).dropna(subset=["open", "close"])
+    markers = sweep_markers(find_sweeps(c, cd, minutes)) if SWEEP in visible else []
+    opts = dict(lines=levels, height=height, history=True, view_from=view_from, intraday=bool(minutes),
+                markers=markers)
     if style == "Candles":
-        cd = pd.concat(candles).dropna(subset=["open", "close"])
         if cd.empty:
             return st.caption("No candles yet.")
         older = lw_chart(cd, "px_chart", ticker, "candles", fit_key=f"{ticker} candles {rng} {iv}", **opts)
@@ -1068,7 +1136,50 @@ def live_panel(keys, width):
              seconds=True, fit_key=f"{symbol} {minutes}")
 
 
-RENDER = {"summary": w_summary, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
+def w_sweeps(c, width):
+    if not data.alpaca_keys():
+        return chips(("info", "Liquidity sweeps need Alpaca bars", "Add free Alpaca API keys (README.md step 4)."))
+    sweeps_panel(c)
+
+
+@st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh, with the live trades
+def sweeps_panel(c):
+    # the price chart's bar size, when it is intraday and 30 minutes or less; otherwise 5-minute bars
+    rng = st.session_state.get("px_range") or "1D"
+    iv = st.session_state.get(f"px_iv_{rng}") or RANGES.get(rng, RANGES["1D"])[0]
+    if INTERVALS.get(iv, (None, None))[1] is None or INTERVALS[iv][1] > 30:
+        iv = "5m"
+    tf, minutes = INTERVALS[iv]
+    try:
+        hist = range_bars(ticker, tf, dt.datetime.now(NY).date() - dt.timedelta(days=12))
+    except data.DataError as e:
+        return chips(("error", str(e)))
+    if hist.empty:
+        return st.caption("No bars yet.")
+    hist = hist.assign(time=hist["time"].dt.tz_localize(None))
+    cd = pd.concat(with_live(hist, tf, minutes)[1]).dropna(subset=["open", "close"])
+    found = find_sweeps(c, cd, minutes)
+    day = cd["time"].dt.date.max()
+    if not found:
+        return st.caption(f"No sweeps on {day:%b %d} yet ({iv} bars). They show up here as they happen.")
+    last = found[-1]
+    arrow = "▼ Bearish" if last["side"] == "bearish" else "▲ Bullish"
+    when = lambda t: f"{pd.Timestamp(t).tz_localize(NY).tz_convert(CT):%H:%M} CT"
+    kind = {"possible": "info", "watching": "info", "held": "success", "failed": "muted"}[last["status"]]
+    chips((kind, f"Latest: {arrow} sweep of {last['name']} {last['level']:,.2f} at {when(last['time'])} "
+                 f"({last['status']})"),
+          ("muted", f"{len(found)} today · {iv} bars"))
+    rows = [{"Time": when(s["time"]), "Sweep": "▼ Bearish" if s["side"] == "bearish" else "▲ Bullish",
+             "Level": s["name"] + (f" (+{', '.join(s['also'])})" if s.get("also") else ""),
+             "Price": f"{s['level']:,.2f}", "Wick to": f"{s['extreme']:,.2f}",
+             "Past by": f"${s['poke']:,.2f} ({s['poke_pct']:.2f}%)", "Volume": "Strong" if s["strong"] else "",
+             "Status": {"possible": "Possible (bar open)", "watching": "Watching", "held": "Held",
+                        "failed": "Failed"}[s["status"]]}
+            for s in reversed(found)]
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
+RENDER = {"summary": w_summary, "sweeps": w_sweeps, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
           "sr": w_sr, "charm": w_charm, "table": w_table, "guide": w_guide}
 
 
@@ -1201,6 +1312,22 @@ view of whoever **owns** the options. The tallest bars are where the afternoon h
 
 **Watch out:** they need open interest. Overnight, Yahoo empties it for today's expiration, so walls show up after the
 open (or pick **Next expiration**).
+""",
+    "Liquidity sweeps": """
+**In plain English:** lots of traders park stop orders just past obvious levels: above yesterday's high, below the
+pre-market low, past a recent swing high or low. A **sweep** is when price pokes just past the level, sets those
+orders off, and then **closes back inside**. The breakout traders who jumped in are now on the wrong side.
+
+- **Bearish sweep (red ▼):** wick above a high, close back below it. Price often turns **down, away** from the level.
+- **Bullish sweep (green ▲):** wick below a low, close back above it. Price often turns **up, away** from the level.
+- If the bar **closes beyond** the level instead, that's a real breakout, not a sweep.
+
+**Reading the list:** **Held** = no bar closed back beyond the level in the next 6 bars; **Failed** = one did (often
+the start of a real breakout). **Strong** = the sweep bar traded at least 1.5x the recent average volume.
+A light circle on the chart is a **possible** sweep on a bar that is still open.
+
+**Watch out:** a sweep is a clue, not a signal by itself; combine it with the Flip, Magnet and Walls. The free feed
+is one exchange (IEX), so a wick there can differ by a few cents from the whole market's high or low.
 """,
     "Yesterday & pre-market": """
 **In plain English:** classic price levels lots of traders watch, so price often reacts there.

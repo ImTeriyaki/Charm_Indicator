@@ -3,7 +3,8 @@
      an area (or candles) with no grid, no horizontal crosshair line and a legend with the price under the cursor.
      A Streamlit component: app.py's lw_chart() sends the data. New bars stream in with series.update (TradingView's
      real-time example), so zoom and scroll survive each refresh; scrolling near the left edge asks app.py for older
-     bars (TradingView's infinite-history example); "Go to realtime" jumps back to the newest bar. -->
+     bars (TradingView's infinite-history example); "Go to realtime" jumps back to the newest bar. Arrows on the
+     candles mark liquidity sweeps (series markers). -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -37,7 +38,7 @@ autoBtn.setAttribute('aria-pressed', auto);
 // Auto on: the price axis follows the bars in view; off: it stays where it is
 const fitPrice = () => chart.priceScale('right').applyOptions({ autoScale: auto });
 let fitView = null; // the opening view, kept while the frame settles to its size, until you scroll or zoom
-let chart, series, kind, fitKey, priceLines = [], name = '', lastPrice = '', history = false, shown = [], asked = null, busy = false;
+let chart, series, marks, kind, fitKey, priceLines = [], name = '', lastPrice = '', history = false, shown = [], asked = null, busy = false;
 
 const showPrice = price => { legend.innerHTML = ''; legend.append(name + ' '); const b = document.createElement('strong');
   b.textContent = price; legend.append(b); };
@@ -90,6 +91,7 @@ function render(a) {
       : chart.addSeries(L.AreaSeries, { topColor: '#2962FF', bottomColor: 'rgba(41, 98, 255, 0.28)',
                                         lineColor: '#2962FF', lineWidth: 2, crosshairMarkerVisible: false });
     kind = a.kind;
+    marks = L.createSeriesMarkers(series, []); // liquidity-sweep arrows (app.py sweep_markers)
     priceLines = [];
     shown = [];
   }
@@ -99,6 +101,7 @@ function render(a) {
   if (sameStart) d.slice(n - 1).forEach(b => series.update(b));
   else series.setData(d); // first draw, older bars added, or a new stock: the chart keeps its place from the right
   shown = d;
+  marks.setMarkers((a.markers || []).slice().sort((p, q) => p.time - q.time));
   priceLines.forEach(l => series.removePriceLine(l));
   priceLines = (a.lines || []).map(l => series.createPriceLine({
     price: l.price, color: l.color, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: true, title: l.title }));

@@ -114,6 +114,12 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   **Pick a date** (a calendar; a day with no options switches to the next expiration).
 - **Line toggles** (top of the price chart): click Anchor, Magnet, Flip, Charm strikes, Opening range, Price,
   Call/Put walls, Yesterday H/L/C or Pre-market H/L to show or hide that line on the price and charm charts. They all start off.
+- **Liquidity sweeps** widget (`sweeps.py`): times today when price poked just past a key level (yesterday's or the
+  pre-market high/low, the opening range, the Call/Put Wall, a swing high/low) and closed back inside: bearish
+  above a high, bullish below a low. Each shows the time (CT), how far it poked, Strong when its volume was 1.5x
+  the recent average, and Held or Failed over the next 6 bars. It uses the price chart's bar size (5-minute for
+  longer bars) and live trades, so a sweep forming on the open bar shows as Possible. Turn on **Sweeps** above
+  the price chart for arrows on the candles.
 - **Support and resistance** widget: the Call Wall (most call gamma at or above price) and Put Wall (most put gamma
   at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low from
   Alpaca. Above price = resistance, below = support.

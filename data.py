@@ -195,9 +195,10 @@ def _bars_since(symbol, start, timeframe="5Min"):
         token = j.get("next_page_token")
         if not token:
             break
-    df = pd.DataFrame(rows, columns=["t", "o", "h", "l", "c"])
+    df = pd.DataFrame(rows, columns=["t", "o", "h", "l", "c", "v"])
     return pd.DataFrame({"time": pd.to_datetime(df["t"], utc=True).dt.tz_convert(NY), "open": df["o"],
-                         "high": df["h"], "low": df["l"], "close": df["c"]}).dropna()
+                         "high": df["h"], "low": df["l"], "close": df["c"],
+                         "volume": df["v"].fillna(0)}).dropna()
 
 
 def _sessions_ago(days):
