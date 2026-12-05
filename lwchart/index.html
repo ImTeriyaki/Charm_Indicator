@@ -43,33 +43,6 @@ try { auto = localStorage.getItem('lw-auto') !== 'off'; } catch (e) {} // rememb
 autoBtn.setAttribute('aria-pressed', auto);
 // Auto on: the price axis follows the bars in view; off: it stays where it is
 const fitPrice = () => chart.priceScale('right').applyOptions({ autoScale: auto });
-// price steps: labels on the price side at every multiple of a.step (e.g. 728.00, 728.50, 729.00). The step grows
-// with the zoom so labels never crowd: from the base it goes 1x, 2x, 5x, 10x, 20x, 50x... (0.50, 1, 2.50, 5, 10,
-// 25, 50...) until labels are at least GAP pixels apart. The chart's own labels come back only when the range in
-// view is smaller than two base steps.
-let step = null, stepLines = [], stepKey = '', ink = 'black';
-const applySteps = () => {
-  if (!series || !chart) return;
-  const h = chart.paneSize().height;
-  const hi = series.coordinateToPrice(0), lo = series.coordinateToPrice(h);
-  const marks = [];
-  if (step && hi !== null && lo !== null && hi > lo) {
-    const GAP = 24, perPx = (hi - lo) / h;
-    let s = step;
-    for (let i = 0; s / perPx < GAP && i !== 40; i++) s = step * [1, 2, 5][(i + 1) % 3] * Math.pow(10, Math.floor((i + 1) / 3));
-    s = Math.round(s * 1e6) / 1e6;
-    for (let k = Math.ceil(lo / s); k * s <= hi && marks.length !== 200; k++) marks.push(Math.round(k * s * 1e6) / 1e6);
-  }
-  const custom = marks.length >= 2;
-  chart.priceScale('right').applyOptions({ textColor: custom ? 'rgba(0, 0, 0, 0)' : ink });
-  const key = custom ? `${marks.join(',')}|${ink}` : '';
-  if (key === stepKey) return;
-  stepKey = key;
-  stepLines.forEach(l => series.removePriceLine(l));
-  stepLines = custom ? marks.map(p => series.createPriceLine({
-    price: p, lineVisible: false, axisLabelVisible: true, axisLabelColor: 'rgba(0, 0, 0, 0)', axisLabelTextColor: ink,
-    title: '' })) : [];
-};
 let fitView = null; // the opening view, kept while the frame settles to its size, until you scroll or zoom
 let chart, series, marks, kind, fitKey, priceLines = [], name = '', lastPrice = '', history = false, shown = [], asked = null, busy = false;
 
@@ -102,7 +75,7 @@ const showPrice = (price, bar) => {
 
 function render(a) {
   box.style.height = `${a.height}px`;
-  ink = a.dark ? '#e5e7eb' : 'black';
+  const ink = a.dark ? '#e5e7eb' : 'black';
   if (!chart) {
     chart = L.createChart(box, { autoSize: true });
     // the legend shows the price at the cursor (the last price when the cursor is off the chart)
@@ -112,17 +85,14 @@ function render(a) {
     });
     liveBtn.onclick = () => chart.timeScale().scrollToRealTime();
     for (const ev of ['pointerdown', 'wheel', 'touchstart']) box.addEventListener(ev, () => { fitView = null; }, { passive: true });
-    setInterval(applySteps, 250); // catches every zoom, drag of the price side and live update (cheap: no change, no work)
     new ResizeObserver(() => { if (fitView) requestAnimationFrame(() => fitView && fitView()); }).observe(box);
     autoBtn.onclick = () => {
       auto = !auto;
       autoBtn.setAttribute('aria-pressed', auto);
       try { localStorage.setItem('lw-auto', auto ? 'on' : 'off'); } catch (e) {}
       fitPrice();
-      requestAnimationFrame(applySteps);
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
-      requestAnimationFrame(applySteps); // the price range in view follows the time range (Auto)
       if (!r) return;
       liveBtn.style.display = chart.timeScale().scrollPosition() < -2 ? 'block' : 'none'; // newest bar off screen
       // near the left edge: ask app.py for older bars, once per first bar
@@ -151,7 +121,6 @@ function render(a) {
       : chart.addSeries(L.AreaSeries, { topColor: '#2962FF', bottomColor: 'rgba(41, 98, 255, 0.28)',
                                         lineColor: '#2962FF', lineWidth: 2, crosshairMarkerVisible: false });
     kind = a.kind;
-    stepLines = []; stepKey = ''; // they belonged to the old series
     marks = L.createSeriesMarkers(series, []); // liquidity-sweep arrows (app.py sweep_markers)
     priceLines = [];
     shown = [];
@@ -181,9 +150,7 @@ function render(a) {
   legend.style.setProperty('--legend-bg', a.dark ? 'rgba(15, 15, 18, 0.62)' : 'rgba(255, 255, 255, 0.78)');
   legend.style.setProperty('--legend-edge', a.dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)');
   showPrice(lastPrice);
-  step = a.step || null;
-  requestAnimationFrame(applySteps);
-  setTimeout(() => { busy = false; applySteps(); }, 300); // the chart reports view changes a moment later
+  setTimeout(() => { busy = false; }, 300); // the chart reports view changes a moment later
   send('streamlit:setFrameHeight', { height: a.height });
 }
 

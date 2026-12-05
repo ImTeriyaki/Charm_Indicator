@@ -834,14 +834,13 @@ _lwchart = components.declare_component("lwchart", path=os.path.join(HERE, "lwch
 
 
 def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fit_key="", history=False,
-             view_from=None, intraday=True, markers=(), step=None):
+             view_from=None, intraday=True, markers=()):
     """TradingView Lightweight Charts (lwchart/index.html): a blue area or candles, no grid, price legend on hover.
     df has time (New York wall time) and close, plus open/high/low for candles; lines are (price, label, color).
     New bars stream into the chart in place. With history, scrolling near the left edge asks for older bars:
     returns True when the chart wants them. view_from (New York wall time) is where a new chart's view starts
     (otherwise it shows everything); intraday=False hides times of day on the axis (daily and weekly bars).
-    markers: Lightweight Charts series markers (arrows on bars), each with a New York wall time. step: label the
-    price side at every multiple of it (the chart's own labels when fewer than two multiples are in view)."""
+    markers: Lightweight Charts series markers (arrows on bars), each with a New York wall time."""
     # the chart reads times as UTC, so wall time passed as if it were UTC shows unchanged; intraday times are shown
     # in Central (daily and weekly bars keep their New York date)
     def shown(t):
@@ -856,7 +855,7 @@ def lw_chart(df, key, name, kind="area", lines=(), height=380, seconds=False, fi
     epoch = lambda t: int((pd.Timestamp(t) - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1))
     asked = _lwchart(data=recs, kind=kind, name=name, height=height, dark=not LIGHT, seconds=seconds, fit_key=fit_key,
              history=history, view_from=None if view_from is None else epoch(shown(pd.Series([view_from])).iloc[0]),
-             intraday=intraday, step=step,
+             intraday=intraday,
              markers=[{**m, "time": epoch(shown(pd.Series([m["time"]])).iloc[0])} for m in markers],
              # the axis tag already shows each line's price, so its label drops the number ("OR high 739.27" -> "OR high")
              lines=[{"price": float(y), "title": re.sub(r"\s[-+$\d,.]+$", "", t), "color": col} for y, t, col in lines],
@@ -882,8 +881,6 @@ RANGES = {"1D": ("5m", None, ["1m", "5m", "15m", "30m", "1h"]),
           "YTD": ("1D", "ytd", ["1h", "4h", "1D", "1W"]),
           "1Y": ("1D", 366, ["1h", "4h", "1D", "1W"]),
           "5Y": ("1W", 5 * 366, ["1D", "1W"])}
-# price-side label steps: the smallest step; zooming out grows it (0.50, 1, 2.50, 5, 10...) so labels never crowd
-STEPS = {"Auto": None, "$0.10": 0.1, "$0.25": 0.25, "$0.50": 0.5, "$1": 1, "$5": 5, "$10": 10, "$50": 50}
 FIRST_DAY = dt.date(2016, 1, 1)  # Alpaca's free history starts in 2016
 MAX_BARS = 20_000  # stop loading older bars past this
 
@@ -985,10 +982,6 @@ def price_panel(c, width):
                                   label_visibility="collapsed", help="Bar size") or default_iv
         style = st.segmented_control("Chart style", ["Line", "Candles"], default="Candles", key="px_style",
                                      label_visibility="collapsed") or "Candles"
-        step = STEPS[st.selectbox("Price steps", list(STEPS), index=list(STEPS).index("$0.50"), key="px_step",
-                                  label_visibility="collapsed", width=100,
-                                  help="Price labels at every multiple of this (728.00, 728.50, 729.00...). Zoom "
-                                       "out and the step grows (1, 2.50, 5, 10...) so the labels never crowd.")]
     tf, minutes = INTERVALS[iv]
     steps_key = f"px_steps_{ticker}_{rng}_{iv}"
     steps = st.session_state.get(steps_key, 1)  # scrolling to the left edge loads one more range's worth
@@ -1039,7 +1032,7 @@ def price_panel(c, width):
     cd = pd.concat(candles).dropna(subset=["open", "close"])
     markers = sweep_markers(find_sweeps(c, cd, minutes)) if SWEEP in visible else []
     opts = dict(lines=levels, height=height, history=True, view_from=view_from, intraday=bool(minutes),
-                markers=markers, step=step)
+                markers=markers)
     if style == "Candles":
         if cd.empty:
             return st.caption("No candles yet.")
