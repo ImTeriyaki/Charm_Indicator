@@ -1169,12 +1169,11 @@ def sweeps_panel(c):
     chips((kind, f"Latest: {arrow} sweep of {last['name']} {last['level']:,.2f} at {when(last['time'])} · "
                  f"{last['status'].capitalize()}", WIDGET_TIPS["sweeps"]),
           ("muted", f"{len(found)} today · {iv} bars"))
+    status = {"possible": "Possible (bar open)", "watching": "Watching", "held": "Held", "failed": "Failed"}
     rows = [{"Time": when(s["time"]), "Sweep": "▼ Bearish" if s["side"] == "bearish" else "▲ Bullish",
-             "Level": s["name"] + (f" (+{', '.join(s['also'])})" if s.get("also") else ""),
+             "Status": status[s["status"]], "Level": s["name"] + (f" (+{', '.join(s['also'])})" if s.get("also") else ""),
              "Price": f"{s['level']:,.2f}", "Wick to": f"{s['extreme']:,.2f}",
-             "Past by": f"${s['poke']:,.2f} ({s['poke_pct']:.2f}%)", "Volume": "Strong" if s["strong"] else "",
-             "Status": {"possible": "Possible (bar open)", "watching": "Watching", "held": "Held",
-                        "failed": "Failed"}[s["status"]]}
+             "Past by": f"${s['poke']:,.2f} ({s['poke_pct']:.2f}%)", "Volume": "Strong" if s["strong"] else ""}
             for s in reversed(found)]
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
