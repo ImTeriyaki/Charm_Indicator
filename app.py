@@ -1038,7 +1038,8 @@ def price_panel(c, width):
     markers = sweep_markers(find_sweeps(c, cd, minutes)) if SWEEP in visible else []
     if FVG in visible and minutes and not cd.empty:  # closed bars only: the open bar can still close the gap it seems to make
         # shortcut: drawn as two full-width lines, not a box starting at the gap; a box needs a chart plugin
-        done = cd if cd["time"].iloc[-1] + pd.Timedelta(minutes=minutes) <= pd.Timestamp.now(tz=NY).tz_localize(None)             else cd.iloc[:-1]
+        closed = cd["time"].iloc[-1] + pd.Timedelta(minutes=minutes) <= pd.Timestamp.now(tz=NY).tz_localize(None)
+        done = cd if closed else cd.iloc[:-1]
         for g in sweeps.fair_value_gaps(done):
             col, arrow = ("#22c55e", "▲") if g["side"] == "bullish" else ("#ef4444", "▼")
             levels += [(g["top"], f"FVG {arrow} top", col), (g["bottom"], f"FVG {arrow} bottom", col)]
