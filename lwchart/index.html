@@ -45,21 +45,21 @@ autoBtn.setAttribute('aria-pressed', auto);
 // Auto on: the price axis follows the bars in view; off: it stays where it is
 const fitPrice = () => chart.priceScale('right').applyOptions({ autoScale: auto });
 let fitView = null; // the opening view, kept while the frame settles to its size, until you scroll or zoom
-let box = null, boxId = null; // the picked fair value gap: {start, end, top, bottom, color, id}
+let gap = null, gapId = null; // the picked fair value gap: {start, end, top, bottom, color, id}
 // draws the box behind the candles (a series primitive: Lightweight Charts has no rectangle of its own)
 let repaint = () => {};
 const boxPrimitive = {
   attached: p => { repaint = p.requestUpdate; },
   paneViews: () => [{ zOrder: () => 'bottom', renderer: () => ({ draw: target => {
-    if (!box) return;
+    if (!gap) return;
     const ts = chart.timeScale(), half = ts.options().barSpacing / 2;
-    const x1 = ts.timeToCoordinate(box.start), x2 = ts.timeToCoordinate(box.end);
-    const y1 = series.priceToCoordinate(box.top), y2 = series.priceToCoordinate(box.bottom);
+    const x1 = ts.timeToCoordinate(gap.start), x2 = ts.timeToCoordinate(gap.end);
+    const y1 = series.priceToCoordinate(gap.top), y2 = series.priceToCoordinate(gap.bottom);
     if ([x1, x2, y1, y2].some(v => v === null)) return;
     target.useBitmapCoordinateSpace(({ context: g, horizontalPixelRatio: h, verticalPixelRatio: v }) => {
       const x = (x1 - half) * h, w = (x2 - x1 + 2 * half) * h, y = Math.min(y1, y2) * v, ht = Math.max(1, Math.abs(y2 - y1) * v);
-      g.globalAlpha = 0.25; g.fillStyle = box.color; g.fillRect(x, y, w, ht);
-      g.globalAlpha = 0.9; g.strokeStyle = box.color; g.lineWidth = h; g.strokeRect(x, y, w, ht);
+      g.globalAlpha = 0.25; g.fillStyle = gap.color; g.fillRect(x, y, w, ht);
+      g.globalAlpha = 0.9; g.strokeStyle = gap.color; g.lineWidth = h; g.strokeRect(x, y, w, ht);
     });
   } }) }],
 };
@@ -163,9 +163,9 @@ function render(a) {
     fitView();
     if (auto) fitPrice(); // undo any dragging of the price axis
   }
-  box = a.box || null;
-  if (box && box.id !== boxId) { // a newly picked gap: center it with about 30 bars on each side
-    const i = d.findIndex(b => b.time === box.start);
+  gap = a.box || null;
+  if (gap && gap.id !== gapId) { // a newly picked gap: center it with about 30 bars on each side
+    const i = d.findIndex(b => b.time === gap.start);
     if (i >= 0) {
       fitView = () => chart.timeScale().setVisibleLogicalRange({ from: i - 30, to: i + 30 });
       fitView();
@@ -173,7 +173,7 @@ function render(a) {
       try { frameElement.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} // take the page to the chart
     }
   }
-  boxId = box ? box.id : null;
+  gapId = gap ? gap.id : null;
   repaint(); // draw (or clear) the box
   name = a.name;
   const last = a.data[a.data.length - 1];
