@@ -147,7 +147,7 @@
 
   // 15-degree perspective camera, like the original
   const resize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = 1; // 1x is plenty for soft specks, and a sharp screen would draw 4x the pixels every frame
     const w = box.clientWidth, h = box.clientHeight;
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
@@ -170,9 +170,12 @@
   };
 
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 30 frames a second: half the work of 60, and the slow drift looks the same
   let last = performance.now(), elapsed = 0, rz = 0;
   const frame = now => {
-    const delta = now - last;
+    if (!reduced) requestAnimationFrame(frame); // a still frame for people who turned motion off
+    if (now - last < 32 && elapsed) return;
+    const delta = Math.min(now - last, 100);
     last = now;
     elapsed += delta * OPTIONS.speed;
     gl.uniform1f(u('uTime'), elapsed * 0.001);
@@ -181,7 +184,6 @@
       : model(Math.sin(elapsed * 0.0002) * 0.1, Math.cos(elapsed * 0.0005) * 0.15, rz));
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.POINTS, 0, n);
-    if (!reduced) requestAnimationFrame(frame); // a still frame for people who turned motion off
   };
   requestAnimationFrame(frame);
 })();

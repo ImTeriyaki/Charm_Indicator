@@ -52,7 +52,7 @@
   const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
   const THEMES = {
     dark: {
-      '--cn-panel': 'rgba(38, 35, 46, 0.72)', '--cn-edge': 'rgba(255, 255, 255, 0.08)',
+      '--cn-panel': 'rgba(38, 35, 46, 0.94)', '--cn-edge': 'rgba(255, 255, 255, 0.08)',
       '--cn-highlight': 'rgba(255, 255, 255, 0.07)',
       '--cn-shadow': '0 24px 48px -20px rgba(0, 0, 0, 0.8), 0 6px 16px -8px rgba(0, 0, 0, 0.5)',
       '--cn-text': '#f4f4f5', '--cn-muted': 'rgba(244, 244, 245, 0.56)', '--cn-hover': 'rgba(255, 255, 255, 0.06)',
@@ -60,7 +60,7 @@
       '--cn-tile-rim': 'inset 0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 4px 10px -4px rgba(0, 0, 0, 0.6)'
     },
     light: {
-      '--cn-panel': 'rgba(244, 244, 246, 0.84)', '--cn-edge': 'rgba(24, 24, 27, 0.07)',
+      '--cn-panel': 'rgba(244, 244, 246, 0.96)', '--cn-edge': 'rgba(24, 24, 27, 0.07)',
       '--cn-highlight': 'rgba(255, 255, 255, 0.95)',
       '--cn-shadow': '0 24px 48px -24px rgba(24, 24, 27, 0.3), 0 6px 16px -10px rgba(24, 24, 27, 0.16)',
       '--cn-text': '#18181b', '--cn-muted': 'rgba(24, 24, 27, 0.56)', '--cn-hover': 'rgba(24, 24, 27, 0.05)',
@@ -181,7 +181,8 @@
   const vars = {
     ...THEMES[theme], '--cn-max': `${settings.maxWidth}px`, '--cn-bar': '60px', '--cn-inset': '8px',
     '--cn-gap': '8px', '--cn-radius': '18px', '--cn-logo': '24px', '--cn-card': `${settings.cardHeight}px`,
-    '--cn-blur': 'blur(20px) saturate(1.6)', '--cn-cta': ACCENT
+    // no backdrop blur: over the moving particle background it would be redone every frame (cursor lag)
+    '--cn-blur': 'none', '--cn-cta': ACCENT
   };
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
 

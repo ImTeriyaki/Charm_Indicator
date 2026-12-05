@@ -121,7 +121,7 @@
       borderRadius: getComputedStyle(card).borderRadius
     });
   };
-  const queue = () => { if (!queued) { queued = true; setTimeout(update, 0); } };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } }; // once per frame
   document.addEventListener('pointermove', e => {
     px = e.clientX; py = e.clientY;
     // the innermost widget box under the pointer (boxes are not nested, so the first match wins)

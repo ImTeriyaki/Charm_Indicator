@@ -362,7 +362,7 @@ st.html(f"""<style>
 .st-key-search {{
   position: absolute; top: 0; right: 0; z-index: 1001; margin: 0; width: 46px; max-width: 100%; min-height: 46px; padding: 0 4px; gap: 0;
   border: 3px solid #f97316; border-radius: 50px; box-sizing: border-box; overflow: hidden; background: {SC['closed']};
-  transition: width .5s, border-radius .5s, background-color .5s;
+  transition: width .3s, border-radius .3s;  /* the color switches at once, so it never trails the widening box */
 }}
 .st-key-search iframe {{ display: block; }}
 .st-key-search:hover, .st-key-search:focus-within {{ width: 350px; border-radius: 10px; background: {SC['open']}; }}

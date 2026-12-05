@@ -73,10 +73,16 @@
   new MutationObserver(setup).observe(document.body, { childList: true, subtree: true });
   setup();
 
-  document.addEventListener('pointermove', e => {
-    document.querySelectorAll(CARD).forEach(card => {
-      const r = card.getBoundingClientRect();
-      const x = e.clientX - r.left, y = e.clientY - r.top;
+  // once per frame: measure every card first, then restyle them (measuring between restyles would force the
+  // browser to lay the page out again for each card, on every mouse move)
+  let mx = 0, my = 0, pending = false;
+  const glow = () => {
+    pending = false;
+    const cards = [...document.querySelectorAll(CARD)];
+    const rects = cards.map(card => card.getBoundingClientRect());
+    cards.forEach((card, k) => {
+      const r = rects[k];
+      const x = mx - r.left, y = my - r.top;
       // distance from the pointer to the card's edge (0 inside)
       const dx = Math.max(0, -x, x - r.width), dy = Math.max(0, -y, y - r.height);
       const inside = dx === 0 && dy === 0;
@@ -95,6 +101,10 @@
         card.style.setProperty('--mb-press', 1);
       }
     });
+  };
+  document.addEventListener('pointermove', e => {
+    mx = e.clientX; my = e.clientY;
+    if (!pending) { pending = true; requestAnimationFrame(glow); }
   }, { passive: true });
 
   // price under the cursor on a card's chart: snap to the nearest 5-minute bar
