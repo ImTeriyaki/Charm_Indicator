@@ -104,13 +104,14 @@ def detect(bars, levels, forming=False, swing=True):
     return keep
 
 
-def fair_value_gaps(bars, min_pct=0.02, keep=5):
-    """Unfilled fair value gaps in the newest session of closed bars (oldest first).
+def fair_value_gaps(bars, min_pct=0.02):
+    """Today's fair value gaps in the newest session of closed bars (oldest first), oldest first.
 
     Bullish: bar i's low is above bar i-2's high (the zone between barely traded on the way up); bearish: bar i's
-    high is below bar i-2's low. Later bars that trade into a gap shrink it to the part still untouched; a gap traded
-    all the way through is filled and dropped. Gaps under min_pct of price are ignored. Returns the `keep` newest:
-    dicts with time (the middle bar), side ("bullish"/"bearish"), top, bottom.
+    high is below bar i-2's low. Later bars that trade back into a gap leave only its untouched part open.
+    Gaps under min_pct of price are ignored. Returns dicts: time (the middle bar), side ("bullish"/"bearish"),
+    top, bottom (the gap as it formed), open_top, open_bottom (the part still unfilled, None once filled) and
+    status ("open", "partly filled" or "filled").
     """
     if bars is None or len(bars) < 3:
         return []
@@ -122,22 +123,21 @@ def fair_value_gaps(bars, min_pct=0.02, keep=5):
         if bars.at[i - 2, "time"].date() != day:  # all three bars today: the overnight jump is not an FVG
             continue
         if lo[i] > hi[i - 2]:
-            gap = dict(time=bars.at[i - 1, "time"], side="bullish", top=float(lo[i]), bottom=float(hi[i - 2]))
+            side, top, bottom = "bullish", float(lo[i]), float(hi[i - 2])
         elif hi[i] < lo[i - 2]:
-            gap = dict(time=bars.at[i - 1, "time"], side="bearish", top=float(lo[i - 2]), bottom=float(hi[i]))
+            side, top, bottom = "bearish", float(lo[i - 2]), float(hi[i])
         else:
             continue
-        small = lambda: (gap["top"] - gap["bottom"]) / gap["bottom"] * 100 < min_pct
-        if small():
+        if (top - bottom) / bottom * 100 < min_pct:
             continue
+        t, b = top, bottom
         for j in range(i + 1, len(bars)):  # later bars eat into it from the side price comes back from
-            if gap["side"] == "bullish":
-                gap["top"] = min(gap["top"], lo[j])
+            if side == "bullish":
+                t = min(t, float(lo[j]))
             else:
-                gap["bottom"] = max(gap["bottom"], hi[j])
-            if gap["top"] <= gap["bottom"]:
-                break
-        gap["top"], gap["bottom"] = float(gap["top"]), float(gap["bottom"])
-        if not small():  # what is left, if not (nearly) filled
-            out.append(gap)
-    return out[-keep:]
+                b = max(b, float(hi[j]))
+        filled = t <= b
+        out.append(dict(time=bars.at[i - 1, "time"], side=side, top=top, bottom=bottom,
+                        open_top=None if filled else t, open_bottom=None if filled else b,
+                        status="filled" if filled else "open" if (t, b) == (top, bottom) else "partly filled"))
+    return out

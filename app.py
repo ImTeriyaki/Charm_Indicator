@@ -23,7 +23,6 @@ CT = ZoneInfo("America/Chicago")  # times shown on screen are Central (always on
 GREEN, RED, GOLD, PINK, CYAN = "#16a34a", "#dc2626", "#eab308", "#ec4899", "#06b6d4"
 WALL, PREV, PRE = "#a855f7", "#0ea5e9", "#f97316"  # Call/Put Wall, yesterday's levels, pre-market levels
 SWEEP = "sweeps"  # the Sweeps toggle (arrows on the candles, not a line)
-FVG = "fvg"  # the FVG toggle (each gap's top and bottom, green or red)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 st.set_page_config(page_title="Teriyaki Stock Dashboard", layout="wide")
@@ -166,6 +165,7 @@ WIDGETS = {
     "price": "Price chart with levels",
     "levels": "Anchor, Magnet and Flip",
     "sweeps": "Liquidity sweeps",
+    "fvg": "Fair value gaps",
     "sr": "Support and resistance",
     "charm": "Charm exposure by strike",
     "table": "Largest charm strikes",
@@ -187,6 +187,11 @@ WIDGET_TIPS = {
               "a bullish sweep (below a low) it often turns UP. Held = no close back beyond the level in the next 6 "
               "bars; failed = there was one, so the move may be a real breakout instead. A clue, not a signal by "
               "itself. Uses the price chart's bar size (5-minute when the chart shows longer bars).",
+    "fvg": "Fair value gaps: price zones that barely traded because one candle jumped past the candles on either "
+           "side. Bullish (below price): price often dips back into the zone, then bounces UP. Bearish (above "
+           "price): price often rallies back into it, then turns DOWN. Open = untouched, Partly filled = price "
+           "has traded into part of it (Still open shows what is left), Filled = traded all the way through. "
+           "Uses the price chart's bar size (5-minute for longer bars); closed bars only.",
     "sr": "Prices where moves often pause or turn: option walls plus yesterday's and the pre-market's highs and lows.",
     "charm": "Charm per strike: how much hedging the passing of time forces there. Green is positive, red negative, "
              "from the option owners' side. The tallest bars matter most, mostly in the afternoon.",
@@ -264,16 +269,12 @@ LINE_TIPS = {
               "and closed back below (often turns down), a green arrow below one that poked under a low and closed "
               "back above (often turns up). A light circle means the candle is still open: a possible sweep, "
               "confirmed if it closes back inside.",
-    "FVG": "Fair value gaps: price zones that barely traded because one candle jumped past the candles around it. "
-           "Green = bullish gap below price (price often dips back into it, then bounces UP); red = bearish gap above "
-           "(price often rallies back into it, then turns DOWN). Each shows the part still unfilled; a gap price has "
-           "traded all the way through disappears. Today's 5 newest, on the chart's bar size.",
     "Pre-market H/L": "Orange. The 3:00 to 8:30 a.m. Central range. Breakouts often pause at these; holding beyond "
                       "one is a sign of strength (above) or weakness (below).",
 }
 SIZES = {"Small": 4, "Medium": 6, "Large": 8, "Full": 12}  # out of 12 columns per row
 DEFAULT_LAYOUT = [("summary", "Full"), ("favorites", "Small"), ("live", "Large"), ("price", "Full"),
-                  ("sweeps", "Full"), ("levels", "Full"), ("sr", "Full"), ("charm", "Full"), ("table", "Full"), ("guide", "Full")]
+                  ("sweeps", "Full"), ("fvg", "Full"), ("levels", "Full"), ("sr", "Full"), ("charm", "Full"), ("table", "Full"), ("guide", "Full")]
 
 
 def load_layout():
@@ -747,7 +748,7 @@ def w_levels(c, width):
 # level lines are told apart by their color, so the toggles map names to colors
 LINE_COLORS = {"Anchor": [GOLD], "Magnet": [PINK], "Flip": [CYAN], "Charm strikes": [GREEN, RED],
                "Opening range": ["#2563eb"], "Price": ["#6b7280"], "Call/Put walls": [WALL],
-               "Yesterday H/L/C": [PREV], "Pre-market H/L": [PRE], "Sweeps": [SWEEP], "FVG": [FVG]}
+               "Yesterday H/L/C": [PREV], "Pre-market H/L": [PRE], "Sweeps": [SWEEP]}
 
 
 def visible_colors():
@@ -1036,13 +1037,6 @@ def price_panel(c, width):
     height = 280 if compact else 380
     cd = pd.concat(candles).dropna(subset=["open", "close"])
     markers = sweep_markers(find_sweeps(c, cd, minutes)) if SWEEP in visible else []
-    if FVG in visible and minutes and not cd.empty:  # closed bars only: the open bar can still close the gap it seems to make
-        # shortcut: drawn as two full-width lines, not a box starting at the gap; a box needs a chart plugin
-        closed = cd["time"].iloc[-1] + pd.Timedelta(minutes=minutes) <= pd.Timestamp.now(tz=NY).tz_localize(None)
-        done = cd if closed else cd.iloc[:-1]
-        for g in sweeps.fair_value_gaps(done):
-            col, arrow = ("#22c55e", "▲") if g["side"] == "bullish" else ("#ef4444", "▼")
-            levels += [(g["top"], f"FVG {arrow} top", col), (g["bottom"], f"FVG {arrow} bottom", col)]
     opts = dict(lines=levels, height=height, history=True, view_from=view_from, intraday=bool(minutes),
                 markers=markers)
     if style == "Candles":
@@ -1149,9 +1143,9 @@ def w_sweeps(c, width):
     sweeps_panel(c)
 
 
-@st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh, with the live trades
-def sweeps_panel(c):
-    # the price chart's bar size, when it is intraday and 30 minutes or less; otherwise 5-minute bars
+def recent_candles():
+    """(candles with live trades, interval name, minutes) on the price chart's bar size when it is intraday and 30
+    minutes or less, otherwise 5-minute bars; None after showing why there are none."""
     rng = st.session_state.get("px_range") or "1D"
     iv = st.session_state.get(f"px_iv_{rng}") or RANGES.get(rng, RANGES["1D"])[0]
     if INTERVALS.get(iv, (None, None))[1] is None or INTERVALS[iv][1] > 30:
@@ -1164,14 +1158,52 @@ def sweeps_panel(c):
     if hist.empty:
         return st.caption("No bars yet.")
     hist = hist.assign(time=hist["time"].dt.tz_localize(None))
-    cd = pd.concat(with_live(hist, tf, minutes)[1]).dropna(subset=["open", "close"])
+    return pd.concat(with_live(hist, tf, minutes)[1]).dropna(subset=["open", "close"]), iv, minutes
+
+
+def ct(t):
+    return f"{pd.Timestamp(t).tz_localize(NY).tz_convert(CT):%H:%M} CT"
+
+
+def w_fvg(c, width):
+    if not data.alpaca_keys():
+        return chips(("info", "Fair value gaps need Alpaca bars", "Add free Alpaca API keys (README.md step 4)."))
+    fvg_panel()
+
+
+@st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh
+def fvg_panel():
+    got = recent_candles()
+    if not got:
+        return
+    cd, iv, minutes = got
+    # closed bars only: the open bar can still close the gap it seems to make
+    closed = cd["time"].iloc[-1] + pd.Timedelta(minutes=minutes) <= pd.Timestamp.now(tz=NY).tz_localize(None)
+    gaps = sweeps.fair_value_gaps(cd if closed else cd.iloc[:-1])
+    if not gaps:
+        return st.caption(f"No fair value gaps on {cd['time'].dt.date.max():%b %d} yet ({iv} bars).")
+    chips(("muted", f"{len(gaps)} today · {sum(g['status'] != 'filled' for g in gaps)} still open · {iv} bars"))
+    st.dataframe(pd.DataFrame([{
+        "Time": ct(g["time"]), "Gap": "▲ Bullish" if g["side"] == "bullish" else "▼ Bearish",
+        "Status": g["status"].capitalize(), "Zone": f"{g['bottom']:,.2f} – {g['top']:,.2f}",
+        "Size": f"${g['top'] - g['bottom']:,.2f}",
+        "Still open": "–" if g["open_top"] is None else f"{g['open_bottom']:,.2f} – {g['open_top']:,.2f}"}
+        for g in reversed(gaps)]), hide_index=True, width="stretch")
+
+
+@st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh, with the live trades
+def sweeps_panel(c):
+    got = recent_candles()
+    if not got:
+        return
+    cd, iv, minutes = got
     found = find_sweeps(c, cd, minutes)
     day = cd["time"].dt.date.max()
     if not found:
         return st.caption(f"No sweeps on {day:%b %d} yet ({iv} bars). They show up here as they happen.")
     last = found[-1]
     arrow = "▼ Bearish" if last["side"] == "bearish" else "▲ Bullish"
-    when = lambda t: f"{pd.Timestamp(t).tz_localize(NY).tz_convert(CT):%H:%M} CT"
+    when = ct
     kind = {"possible": "info", "watching": "info", "held": "success", "failed": "muted"}[last["status"]]
     chips((kind, f"Latest: {arrow} sweep of {last['name']} {last['level']:,.2f} at {when(last['time'])} · "
                  f"{last['status'].capitalize()}", WIDGET_TIPS["sweeps"]),
@@ -1185,7 +1217,7 @@ def sweeps_panel(c):
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
-RENDER = {"summary": w_summary, "sweeps": w_sweeps, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
+RENDER = {"summary": w_summary, "sweeps": w_sweeps, "fvg": w_fvg, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
           "sr": w_sr, "charm": w_charm, "table": w_table, "guide": w_guide}
 
 
