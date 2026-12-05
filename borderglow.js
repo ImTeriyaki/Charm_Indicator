@@ -27,7 +27,7 @@
     --glow-color-10: ${GLOW} / 10%);`;
 
   // the border layer paints the gradient everywhere and covers the inside with the card color, so that color must
-  // be solid: the page's background (dotfield.js copies Streamlit's theme color onto the page body)
+  // be solid: the page's background (pagebg.js copies Streamlit's theme color onto the page body)
   const cardBg = getComputedStyle(document.body).backgroundColor || 'rgb(14, 17, 23)';
   const style = document.createElement('style');
   style.textContent = `

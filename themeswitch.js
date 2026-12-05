@@ -70,7 +70,7 @@
     input.type = 'checkbox';
     input.className = 'theme-switch__input';
     input.setAttribute('aria-label', 'Dark theme');
-    // dark now? (dotfield.js copies Streamlit's background color onto the page body)
+    // dark now? (pagebg.js copies Streamlit's background color onto the page body)
     const bg = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) || [14, 17, 23];
     input.checked = (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) / 255 <= 0.5;
 

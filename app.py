@@ -46,9 +46,9 @@ st.html("""<style>
     min-width: calc(50% - 0.5rem) !important; flex: 1 1 calc(50% - 0.5rem) !important; }
 }
 </style>""")
-# React Bits effects ported to plain JavaScript, run in the page (not in a frame): the orange dot background and
+# Page scripts, run in the page (not in a frame): the polka-dot background (pagebg.js), React Bits effects and
 # the orange edge glow on the widget boxes
-for js in ("dotfield.js", "borderglow.js", "magicbento.js", "themeswitch.js", "cursor.js", "infotips.js"):
+for js in ("pagebg.js", "borderglow.js", "magicbento.js", "themeswitch.js", "cursor.js", "infotips.js"):
     with open(os.path.join(HERE, js), encoding="utf-8") as f:
         st.html(f"<script>{f.read()}</script>", unsafe_allow_javascript=True)
 # phones get the compact layout by default (one charm chart at a time, shorter charts); a sidebar switch overrides it
@@ -351,10 +351,9 @@ ticker = st.session_state.get("view")  # None until a stock is picked: the page 
 
 
 def gradient_title(where, text, size="clamp(2rem, 5vw, 3rem)"):
-    # cream highlight on dark; on a light page cream vanishes, so deep to bright orange instead
+    # deep to bright orange: the page background (pagebg.js) is a light lavender in both themes
     where.html(TITLE_HTML.replace("TEXT", html.escape(text)).replace("SIZE", size).replace(
-        "GRADIENT", "#c2410c, #f97316, #fdba74, #f97316, #c2410c" if LIGHT
-        else "#ff5f00, #ffb347, #fff1dc, #ffb347, #ff5f00"))
+        "GRADIENT", "#9a3412, #ea580c, #f97316, #ea580c, #9a3412"))
 
 
 if ticker is None:
@@ -452,7 +451,7 @@ def home():
     for start in range(0, len(watch), per_row):
         for col, t in zip(st.columns(per_row), watch[start:start + per_row]):
             q = snap.get(t, {})
-            with col.container(border=True, key=f"widget_home_{t}"):  # widget_ key: dot panel; magicbento.js styles these
+            with col.container(border=True, key=f"widget_home_{t}"):  # widget_ key: solid panel (pagebg.js); magicbento.js styles these
                 pic, name = st.columns([1, 3], vertical_alignment="center")
                 url = logo(t)
                 if url:
@@ -1207,7 +1206,7 @@ def board():
         widths = [SIZES[it["size"]] for it in row]
         cols = st.columns(widths + ([12 - sum(widths)] if sum(widths) < 12 else []))
         for col, it in zip(cols, row):
-            with col.container(border=True, key=f"widget_{it['id']}"):  # key: the dot background styles these boxes
+            with col.container(border=True, key=f"widget_{it['id']}"):  # key: pagebg.js gives these boxes a solid panel
                 # the title, with an "i" icon explaining the widget (the price chart's also carries the line tips)
                 extra = f' data-lines="{html.escape(json.dumps(LINE_TIPS))}"' if it["id"] == "price" else ""
                 st.html(f'<div class="w-title"{extra}>{html.escape(WIDGETS[it["id"]])}{info_icon(WIDGET_TIPS[it["id"]])}</div>')
