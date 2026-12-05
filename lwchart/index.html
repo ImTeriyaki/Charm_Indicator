@@ -170,7 +170,7 @@ function render(a) {
       fitView = () => chart.timeScale().setVisibleLogicalRange({ from: i - 30, to: i + 30 });
       fitView();
       if (auto) fitPrice();
-      try { frameElement.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} // take the page to the chart
+      try { frameElement.scrollIntoView({ block: 'center' }); } catch (e) {} // take the page to the chart
     }
   }
   gapId = gap ? gap.id : null;
