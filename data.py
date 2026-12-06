@@ -244,9 +244,33 @@ def day_levels(symbol):
         out.update(prev_day=y["day"].iloc[0], prev_high=y["high"].max(), prev_low=y["low"].min(),
                    prev_close=y["close"].iloc[-1])
     pre = df[(df["day"] == today) & (tod >= "04:00") & (tod < "09:30")]
-    if not pre.empty:
+    # IEX misses most pre-market trades (Dec 4 2026: its SPY pre-market low was $5 above the real one), so the
+    # whole market's pre-market from Yahoo comes first
+    whole = yahoo_premarket(symbol, today)
+    if whole:
+        out.update(pre_high=whole[0], pre_low=whole[1])
+    elif not pre.empty:
         out.update(pre_high=pre["high"].max(), pre_low=pre["low"].min())
     return out
+
+
+def yahoo_premarket(symbol, day):
+    """(high, low) traded from 4:00 to 9:30 New York on `day` on every exchange, from Yahoo's chart; None if Yahoo
+    has none or fails."""
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}"
+           "?interval=5m&range=5d&includePrePost=true")
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            res = json.load(r)["chart"]["result"][0]
+        q = res["indicators"]["quote"][0]
+        df = pd.DataFrame({"time": pd.to_datetime(res["timestamp"], unit="s", utc=True).tz_convert(NY),
+                           "high": q["high"], "low": q["low"]}).dropna()
+    except Exception:
+        return None
+    tod = df["time"].dt.strftime("%H:%M")
+    pre = df[(df["time"].dt.date == day) & (tod >= "04:00") & (tod < "09:30")]
+    return None if pre.empty else (float(pre["high"].max()), float(pre["low"].min()))
 
 
 def snapshots(symbols):

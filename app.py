@@ -184,8 +184,10 @@ WIDGET_TIPS = {
     "levels": "Where dealer hedging is heaviest, and whether it pulls price in (Magnet) or lets it run (Repel). "
               "These describe how price tends to move near each strike, not which way it will go.",
     "sweeps": "Times today when price poked just past a key level, set off the stop orders resting there, and closed "
-              "back inside. After a bearish sweep (above a high) price often turns DOWN, away from the level; after "
-              "a bullish sweep (below a low) it often turns UP. Held = no close back beyond the level in the next 6 "
+              "back inside. After a bearish sweep (above a high) price turns DOWN, away from the level, a bit more often "
+              "than not; after a bullish sweep (below a low), UP. Tested on SPY, QQQ and NVDA 5-minute bars (Sep to "
+              "Dec 2026): 30 minutes later price was on the sweep's side about 54% of the time, but only about 39% "
+              "after a Heavy-volume sweep (heavy volume often means a real breakout). Held = no close back beyond the level in the next 6 "
               "bars; failed = there was one, so the move may be a real breakout instead. A clue, not a signal by "
               "itself. Uses the price chart's bar size (5-minute when the chart shows longer bars). Click a row to see it "
               "on the chart: a line at the swept level.",
@@ -193,14 +195,18 @@ WIDGET_TIPS = {
            "side. Bullish (below price): price often dips back into the zone, then bounces UP. Bearish (above "
            "price): price often rallies back into it, then turns DOWN. Open = untouched, Partly filled = price "
            "has traded into part of it (Still open shows what is left), Filled = traded all the way through. "
-           "Forming = the newest candle seems to make one, but it can still change until that candle closes. Uses "
+           "Forming = the newest candle seems to make one, but it can still change until that candle closes. Tested "
+           "(SPY, QQQ, NVDA, Sep to Dec 2026): price came back into about 7 in 10 gaps the same day, and the bounce "
+           "from the gap was close to a coin flip, so treat it as a zone to watch, not a signal. Uses "
            "the price chart's bar size (5-minute for longer bars). Click a row to see it on the chart.",
     "absorb": "Absorption: a candle with far more volume than usual for that time of day that barely moved, so big "
               "resting orders soaked up the other side. After a drop it is buyers absorbing the selling: SUPPORT at "
               "its low, where price often bounces UP. After a rise it is sellers absorbing the buying: RESISTANCE at "
               "its high, where price often turns DOWN. Untested = price hasn't come back yet; Held = it came back "
               "and closed on the right side; Broken = a candle closed through it, so it may flip. Uses Alpaca's "
-              "IEX volume (a slice of all trading) and no buy/sell split, so it's an estimate. Click a row to see it "
+              "IEX volume (a slice of all trading; it often flags different candles than the whole market) and no buy/sell "
+              "split, so it's an estimate. Tested on full-market volume (SPY, QQQ, NVDA, Sep to Dec 2026), these "
+              "levels held on a retest about as often as any candle's low or high (about 50%): not a proven edge. Click a row to see it "
               "on the chart.",
     "sr": "Prices where moves often pause or turn: option walls plus yesterday's and the pre-market's highs and lows.",
     "charm": "Charm per strike: how much hedging the passing of time forces there. Green is positive, red negative, "
@@ -783,7 +789,12 @@ def sr_lines(dl):
 
 def w_sr(c, width):
     dl = day_levels(ticker)
-    S = c.get("S") or dl.get("prev_close")
+    S = c.get("S")
+    if S is None:  # no option data (weekends, nights): the last trade, not yesterday's close
+        try:
+            S = bars(ticker, 1)["close"].iloc[-1]
+        except (data.DataError, IndexError):
+            S = None
     pct = lambda x: f"{(x / S - 1) * 100:+.2f}% from price" if S else None
     items = []
     if c.get("call_wall") is not None:
@@ -1310,7 +1321,7 @@ def sweeps_panel(c):
     rows = [{"Time": when(s["time"]), "Sweep": "▼ Bearish" if s["side"] == "bearish" else "▲ Bullish",
              "Status": status[s["status"]], "Level": s["name"] + (f" (+{', '.join(s['also'])})" if s.get("also") else ""),
              "Price": f"{s['level']:,.2f}", "Wick to": f"{s['extreme']:,.2f}",
-             "Past by": f"${s['poke']:,.2f} ({s['poke_pct']:.2f}%)", "Volume": "Strong" if s["strong"] else ""}
+             "Past by": f"${s['poke']:,.2f} ({s['poke_pct']:.2f}%)", "Volume": "Heavy" if s["strong"] else ""}
             for s in reversed(found)]
     found = found[::-1]  # newest first, as the rows
 
@@ -1476,12 +1487,14 @@ open (or pick **Next expiration**).
 pre-market low, past a recent swing high or low. A **sweep** is when price pokes just past the level, sets those
 orders off, and then **closes back inside**. The breakout traders who jumped in are now on the wrong side.
 
-- **Bearish sweep (red ▼):** wick above a high, close back below it. Price often turns **down, away** from the level.
-- **Bullish sweep (green ▲):** wick below a low, close back above it. Price often turns **up, away** from the level.
+- **Bearish sweep (red ▼):** wick above a high, close back below it. Price turns **down, away** from the level a bit more often than not.
+- **Bullish sweep (green ▲):** wick below a low, close back above it. Price turns **up, away** from the level a bit more often than not.
 - If the bar **closes beyond** the level instead, that's a real breakout, not a sweep.
 
 **Reading the list:** **Held** = no bar closed back beyond the level in the next 6 bars; **Failed** = one did (often
-the start of a real breakout). **Strong** = the sweep bar traded at least 1.5x the recent average volume.
+the start of a real breakout). **Heavy** = the sweep bar traded at least 1.5x the recent average volume. Tested on SPY, QQQ and NVDA (Sep to Dec
+2026): 30 minutes later price was on the sweep's side about 54% of the time overall, but only about 39% after a
+**Heavy** one: heavy volume past a level often means a real breakout, so trust those sweeps less.
 A light circle on the chart is a **possible** sweep on a bar that is still open.
 
 **Watch out:** a sweep is a clue, not a signal by itself; combine it with the Flip, Magnet and Walls. The free feed

@@ -116,8 +116,8 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   Call/Put walls, Yesterday H/L/C or Pre-market H/L to show or hide that line on the price and charm charts. They all start off.
 - **Liquidity sweeps** widget (`sweeps.py`): times today when price poked just past a key level (yesterday's or the
   pre-market high/low, the opening range, the Call/Put Wall, a swing high/low) and closed back inside: bearish
-  above a high, bullish below a low. Each shows the time (CT), how far it poked, Strong when its volume was 1.5x
-  the recent average, and Held or Failed over the next 6 bars. It uses the price chart's bar size (5-minute for
+  above a high, bullish below a low. Each shows the time (CT), how far it poked, Heavy when its volume was 1.5x
+  the recent average (tested Sep to Dec 2026: heavy-volume sweeps turned the sweep's way less often, about 39% vs 54%), and Held or Failed over the next 6 bars. It uses the price chart's bar size (5-minute for
   longer bars) and live trades, so a sweep forming on the open bar shows as Possible. Turn on **Sweeps** above
   the price chart for arrows on the candles. Click a row to see that sweep on the chart: a line at the swept level
   over the 6 bars that decide Held or Failed.
@@ -132,10 +132,12 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   After a drop: support at the candle's low; after a rise: resistance at its high. Untested, Held (came back and
   closed on the right side) or Broken (a candle closed through it); Forming while the candle is still open. Click a
   row to see the level on the price chart, like the Fair value gaps table. Alpaca's free IEX volume is a slice of all
-  trading and has no buy/sell split, so these are estimates.
+  trading and has no buy/sell split, so these are estimates. Tested on full-market volume (Sep to Dec 2026), the
+  levels held on a retest about as often as any candle's low or high: not a proven edge.
 - **Support and resistance** widget: the Call Wall (most call gamma at or above price) and Put Wall (most put gamma
-  at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low from
-  Alpaca. Above price = resistance, below = support.
+  at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low
+  (yesterday's from Alpaca; the pre-market from Yahoo's whole-market bars, since Alpaca's free IEX feed misses most
+  pre-market trades, with Alpaca as the fallback). Above price = resistance, below = support.
 - It refreshes on its own (sidebar **Auto-refresh every**): once a minute by default (Alpaca can go 5 s to 5 min;
   Yahoo and Tradytics at most once a minute). The price chart and live price follow the same setting; the home
   cards' prices refresh once a minute. Implied volatility on Alpaca's free plan is still 15 minutes behind (its indicative
