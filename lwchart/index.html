@@ -4,7 +4,8 @@
      A Streamlit component: app.py's lw_chart() sends the data. New bars stream in with series.update (TradingView's
      real-time example), so zoom and scroll survive each refresh; scrolling near the left edge asks app.py for older
      bars (TradingView's infinite-history example); "Go to realtime" jumps back to the newest bar. Arrows on the
-     candles mark liquidity sweeps (series markers). A shaded box marks the fair value gap picked in app.py's table;
+     candles mark liquidity sweeps (series markers). A shaded box marks the row picked in one of app.py's tables (a
+     fair value gap, or a line for an absorption level);
      picking one scrolls the page to the chart and the chart to the gap. -->
 <html>
 <head>
@@ -45,7 +46,7 @@ autoBtn.setAttribute('aria-pressed', auto);
 // Auto on: the price axis follows the bars in view; off: it stays where it is
 const fitPrice = () => chart.priceScale('right').applyOptions({ autoScale: auto });
 let fitView = null; // the opening view, kept while the frame settles to its size, until you scroll or zoom
-let gap = null, gapId = null; // the picked fair value gap: {start, end, top, bottom, color, id}
+let gap = null, gapId = null; // the row picked in a table (a fair value gap, an absorption level): {start, end, top, bottom, color, labels, id}
 // draws the box behind the candles (a series primitive: Lightweight Charts has no rectangle of its own)
 let repaint = () => {};
 const boxPrimitive = {
@@ -156,8 +157,8 @@ function render(a) {
   priceLines.forEach(l => series.removePriceLine(l));
   priceLines = (a.lines || []).map(l => series.createPriceLine({
     price: l.price, color: l.color, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: true, title: l.title }));
-  // the picked gap's top and bottom prices on the axis (its lines are drawn by boxPrimitive, only where the gap is)
-  if (a.box) for (const [p, t] of [[a.box.top, 'FVG top'], [a.box.bottom, 'FVG bottom']])
+  // the picked row's prices on the axis (its lines are drawn by boxPrimitive, only where it is)
+  if (a.box) for (const [p, t] of a.box.labels || [])
     priceLines.push(series.createPriceLine({ price: p, color: a.box.color, lineVisible: false, axisLabelVisible: true, title: t }));
   if (fitKey !== a.fit_key && d.length) { // new stock, style or range: open on the range (or show everything)
     fitKey = a.fit_key;

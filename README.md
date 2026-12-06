@@ -126,6 +126,12 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   Unselect the row to clear it. Live: each refresh updates the table and the picked gap (the open bar's trades fill
   older gaps; a gap the open bar seems to make shows as Forming until it closes), and the pick stays ticked as new
   gaps arrive.
+- **Absorption levels** widget (`sweeps.absorption`): candles that traded far more volume than usual for that time of
+  day (vs. the same candle on earlier days) while barely moving, so big resting orders soaked up the other side.
+  After a drop: support at the candle's low; after a rise: resistance at its high. Untested, Held (came back and
+  closed on the right side) or Broken (a candle closed through it); Forming while the candle is still open. Click a
+  row to see the level on the price chart, like the Fair value gaps table. Alpaca's free IEX volume is a slice of all
+  trading and has no buy/sell split, so these are estimates.
 - **Support and resistance** widget: the Call Wall (most call gamma at or above price) and Put Wall (most put gamma
   at or below price) from the options, plus yesterday's high, low and close and today's pre-market high and low from
   Alpaca. Above price = resistance, below = support.

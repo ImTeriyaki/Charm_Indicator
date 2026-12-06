@@ -145,3 +145,48 @@ def fair_value_gaps(bars, min_pct=0.02):
                         status="filled" if filled else "open" if (t, b) == (top, bottom) else "partly filled",
                         filled_time=filled_time))
     return out
+
+
+def absorption(bars, vol_x=1.5, effort=2.5, n=20):
+    """Today's absorption levels in bars (oldest first, with volume), oldest first.
+
+    An absorption bar trades at least vol_x times the usual volume for that time of day (the average of the same bar on
+    the earlier days in bars; volume always swells at the open and the close), and its volume against that usual one is
+    at least `effort` times its range against the average range of the n bars before it: heavy trading that barely moved
+    price, so big resting orders soaked up the other side. (2.5 gives SPY about 2-8 a day on 5-minute bars.)
+    After a drop (close below the close 3 bars earlier) buyers absorbed the selling: support at the bar's low; after a
+    rise sellers absorbed the buying: resistance at its high; flat: by where it closed in its range.
+    Returns dicts: time, side ("support"/"resistance"), level, vol_x (volume / average), range, status ("untested",
+    "held" once a later bar traded to the level and closed back, "broken" once one closed beyond it), broken_time.
+    """
+    if bars is None or len(bars) < 4 or "volume" not in bars:
+        return []
+    bars = bars.reset_index(drop=True)
+    day = bars["time"].dt.date.iloc[-1]
+    rng = bars["high"] - bars["low"]
+    tod = bars["time"].dt.time
+    past = bars[bars["time"].dt.date < day]
+    avg_v = tod.map(past.groupby(past["time"].dt.time)["volume"].mean()) if past["time"].dt.date.nunique() >= 3         else bars["volume"].shift(1).rolling(n, min_periods=10).mean()  # under 3 earlier days: the bars before
+    avg_r = rng.shift(1).rolling(n, min_periods=10).mean()
+    hi, lo, close, vol = (bars[k].to_numpy() for k in ("high", "low", "close", "volume"))
+    out = []
+    for i in range(3, len(bars)):
+        if bars.at[i, "time"].date() != day or not (avg_v.iloc[i] > 0 and avg_r.iloc[i] > 0):  # NaN fails too
+            continue
+        if vol[i] < vol_x * avg_v.iloc[i] or vol[i] / avg_v.iloc[i] < effort * rng.iloc[i] / avg_r.iloc[i]:
+            continue
+        move = close[i] - close[i - 3]
+        upper = close[i] >= (hi[i] + lo[i]) / 2
+        support = move < 0 if move else upper
+        level = float(lo[i] if support else hi[i])
+        status, broken_time = "untested", None
+        for j in range(i + 1, len(bars)):
+            if (close[j] < level) if support else (close[j] > level):
+                status, broken_time = "broken", bars.at[j, "time"]
+                break
+            if (lo[j] <= level) if support else (hi[j] >= level):
+                status = "held"
+        out.append(dict(time=bars.at[i, "time"], side="support" if support else "resistance", level=level,
+                        vol_x=float(vol[i] / avg_v.iloc[i]), range=float(rng.iloc[i]), status=status,
+                        broken_time=broken_time))
+    return out

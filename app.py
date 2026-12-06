@@ -166,6 +166,7 @@ WIDGETS = {
     "levels": "Anchor, Magnet and Flip",
     "sweeps": "Liquidity sweeps",
     "fvg": "Fair value gaps",
+    "absorb": "Absorption levels",
     "sr": "Support and resistance",
     "charm": "Charm exposure by strike",
     "table": "Largest charm strikes",
@@ -191,7 +192,15 @@ WIDGET_TIPS = {
            "side. Bullish (below price): price often dips back into the zone, then bounces UP. Bearish (above "
            "price): price often rallies back into it, then turns DOWN. Open = untouched, Partly filled = price "
            "has traded into part of it (Still open shows what is left), Filled = traded all the way through. "
-           "Uses the price chart's bar size (5-minute for longer bars); closed bars only.",
+           "Forming = the newest candle seems to make one, but it can still change until that candle closes. Uses "
+           "the price chart's bar size (5-minute for longer bars). Click a row to see it on the chart.",
+    "absorb": "Absorption: a candle with far more volume than usual for that time of day that barely moved, so big "
+              "resting orders soaked up the other side. After a drop it is buyers absorbing the selling: SUPPORT at "
+              "its low, where price often bounces UP. After a rise it is sellers absorbing the buying: RESISTANCE at "
+              "its high, where price often turns DOWN. Untested = price hasn't come back yet; Held = it came back "
+              "and closed on the right side; Broken = a candle closed through it, so it may flip. Uses Alpaca's "
+              "IEX volume (a slice of all trading) and no buy/sell split, so it's an estimate. Click a row to see it "
+              "on the chart.",
     "sr": "Prices where moves often pause or turn: option walls plus yesterday's and the pre-market's highs and lows.",
     "charm": "Charm per strike: how much hedging the passing of time forces there. Green is positive, red negative, "
              "from the option owners' side. The tallest bars matter most, mostly in the afternoon.",
@@ -274,7 +283,7 @@ LINE_TIPS = {
 }
 SIZES = {"Small": 4, "Medium": 6, "Large": 8, "Full": 12}  # out of 12 columns per row
 DEFAULT_LAYOUT = [("summary", "Full"), ("favorites", "Small"), ("live", "Large"), ("price", "Full"),
-                  ("sweeps", "Full"), ("fvg", "Full"), ("levels", "Full"), ("sr", "Full"), ("charm", "Full"), ("table", "Full"), ("guide", "Full")]
+                  ("sweeps", "Full"), ("fvg", "Full"), ("absorb", "Full"), ("levels", "Full"), ("sr", "Full"), ("charm", "Full"), ("table", "Full"), ("guide", "Full")]
 
 
 def load_layout():
@@ -1043,14 +1052,12 @@ def price_panel(c, width):
     height = 280 if compact else 380
     cd = pd.concat(candles).dropna(subset=["open", "close"])
     markers = sweep_markers(find_sweeps(c, cd, minutes)) if SWEEP in visible else []
-    box, f = None, st.session_state.get("fvg_focus")
-    if f and f["ticker"] == ticker and minutes and not cd.empty:  # the gap picked in the Fair value gaps table
-        bull = f["side"] == "bullish"
-        color = "#22c55e" if bull else "#ef4444"
-        markers = markers + [{"time": f["time"], "position": "belowBar" if bull else "aboveBar", "color": color,
-                              "shape": "arrowUp" if bull else "arrowDown", "text": "FVG"}]
+    box, f = None, st.session_state.get("chart_focus")
+    if f and f["ticker"] == ticker and minutes and not cd.empty:  # the row picked in a table (pick_table)
+        markers = markers + [{"time": f["time"], "position": "belowBar" if f["up"] else "aboveBar", "color": f["color"],
+                              "shape": "arrowUp" if f["up"] else "arrowDown", "text": f["text"]}]
         box = dict(start=f["start"], end=f["end"] if f["end"] is not None else cd["time"].iloc[-1], top=f["top"],
-                   bottom=f["bottom"], color=color, id=f"{ticker} {f['time']} {f['side']}")
+                   bottom=f["bottom"], color=f["color"], labels=f["labels"], id=f"{f['table']} {f['id']}")
     opts = dict(lines=levels, height=height, history=True, view_from=view_from, intraday=bool(minutes),
                 markers=markers, box=box)
     if style == "Candles":
@@ -1202,37 +1209,83 @@ def fvg_panel():
     chips(("muted", f"{len(gaps)} today · {sum(g['status'] != 'filled' for g in gaps)} still open · {iv} bars · "
                     "click a row to see it on the chart"))
     gaps = gaps[::-1]  # newest first
-    ids = [f"{g['time']} {g['side']}" for g in gaps]
-    key = f"fvg_table_{ticker}_{iv}"
-    # new gaps push the rows down: find the gap that was clicked in the rows as they were shown, and keep it ticked
-    shown_ids = st.session_state.get(key + "_ids", [])
-    rows = st.session_state[key]["selection"]["rows"] if key in st.session_state else []
-    picked = shown_ids[rows[0]] if rows and rows[0] < len(shown_ids) else None
-    if picked not in ids:
-        picked = None  # gone (a forming gap that didn't hold)
-    want = [ids.index(picked)] if picked else []
-    if rows != want:
-        st.session_state[key] = {"selection": {"rows": want}}
-    st.session_state[key + "_ids"] = ids
-    st.dataframe(pd.DataFrame([{
+    table = pd.DataFrame([{
         "Time": ct(g["time"]), "Gap": "▲ Bullish" if g["side"] == "bullish" else "▼ Bearish",
         "Status": g["status"].capitalize(), "Zone": f"{g['bottom']:,.2f} – {g['top']:,.2f}",
         "Size": f"${g['top'] - g['bottom']:,.2f}",
         "Still open": "–" if g["open_top"] is None else f"{g['open_bottom']:,.2f} – {g['open_top']:,.2f}"}
-        for g in gaps]), hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key=key)
-    old = st.session_state.get("fvg_focus")
-    if not picked:
-        if old and old.get("table") == key:  # unselected: take the box off the chart
-            del st.session_state["fvg_focus"]
-            st.rerun()
+        for g in gaps])
+
+    def focus(i):
+        g, bull = gaps[i], gaps[i]["side"] == "bullish"
+        return dict(top=g["top"], bottom=g["bottom"], time=g["time"], start=g["time"] - pd.Timedelta(minutes=minutes),
+                    end=g["filled_time"], color="#22c55e" if bull else "#ef4444", up=bull, text="FVG",
+                    labels=[(g["top"], "FVG top"), (g["bottom"], "FVG bottom")])
+    pick_table(table, [f"{g['time']} {g['side']}" for g in gaps], f"fvg_table_{ticker}_{iv}", focus)
+
+
+def w_absorb(c, width):
+    if not data.alpaca_keys():
+        return chips(("info", "Absorption levels need Alpaca bars", "Add free Alpaca API keys (README.md step 4)."))
+    absorb_panel()
+
+
+@st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh, with the live trades
+def absorb_panel():
+    got = recent_candles()
+    if not got:
         return
-    g = gaps[ids.index(picked)]
-    # refreshed on every run, so the chart's box follows the live fill
-    st.session_state["fvg_focus"] = dict(table=key, id=picked, ticker=ticker, side=g["side"], top=g["top"],
-                                         bottom=g["bottom"], time=g["time"],
-                                         start=g["time"] - pd.Timedelta(minutes=minutes), end=g["filled_time"])
-    if not old or old.get("id") != picked or old.get("table") != key:
-        st.rerun()  # a new pick: the whole page, so the price chart draws the gap and jumps to it
+    cd, iv, minutes = got
+    # the open bar's volume only grows, so it can already count; its range can still widen until it closes
+    forming = cd["time"].iloc[-1] + pd.Timedelta(minutes=minutes) > pd.Timestamp.now(tz=NY).tz_localize(None)
+    found = sweeps.absorption(cd)
+    for a in found:
+        if forming and a["time"] == cd["time"].iloc[-1]:
+            a["status"] = "forming"
+    if not found:
+        return st.caption(f"No absorption on {cd['time'].dt.date.max():%b %d} yet ({iv} bars).")
+    chips(("muted", f"{len(found)} today · {sum(a['status'] != 'broken' for a in found)} not broken · {iv} bars · "
+                    "click a row to see it on the chart"))
+    found = found[::-1]  # newest first
+    price = cd["close"].iloc[-1]
+    table = pd.DataFrame([{
+        "Time": ct(a["time"]), "Level": f"{a['level']:,.2f}",
+        "Type": "▲ Support" if a["side"] == "support" else "▼ Resistance", "Status": a["status"].capitalize(),
+        "Volume": f"{a['vol_x']:.1f}× usual", "Candle range": f"${a['range']:,.2f}",
+        "From price": f"{(a['level'] - price) / price * 100:+.2f}%"} for a in found])
+
+    def focus(i):
+        a, up = found[i], found[i]["side"] == "support"
+        return dict(top=a["level"], bottom=a["level"], time=a["time"], start=a["time"], end=a["broken_time"],
+                    color="#22c55e" if up else "#ef4444", up=up, text="Absorption",
+                    labels=[(a["level"], "Absorption " + ("support" if up else "resistance"))])
+    pick_table(table, [f"{a['time']} {a['side']}" for a in found], f"absorb_table_{ticker}_{iv}", focus)
+
+
+def pick_table(table, ids, key, focus):
+    """A table whose picked row shows on the price chart: st.dataframe with one selectable row. The pick is kept by
+    id (ids, one per row), so it stays ticked as live rows come and go; focus(row) gives the chart its box (top, bottom,
+    start, end, time, color, up, text, labels). One pick at a time across tables: a newer pick elsewhere unticks this."""
+    ss = st.session_state
+    shown, prev, chart = ss.get(key + "_ids", []), ss.get(key + "_pick"), ss.get("chart_focus")
+    rows = ss[key]["selection"]["rows"] if key in ss else []
+    picked = shown[rows[0]] if rows and rows[0] < len(shown) else None
+    if picked not in ids:
+        picked = None  # gone (a forming row that didn't hold)
+    if picked and picked == prev and (not chart or chart["table"] != key):
+        picked = None  # another table's pick took the chart
+    want = [ids.index(picked)] if picked else []
+    if rows != want:
+        ss[key] = {"selection": {"rows": want}}
+    ss[key + "_ids"], ss[key + "_pick"] = ids, picked
+    st.dataframe(table, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key=key)
+    if picked:  # refreshed on every run, so the chart follows the live bars
+        ss["chart_focus"] = dict(focus(ids.index(picked)), table=key, id=picked, ticker=ticker)
+        if picked != prev:
+            st.rerun()  # a new pick: the whole page, so the price chart draws it and jumps to it
+    elif prev and chart and chart["table"] == key:  # unticked: take it off the chart
+        del ss["chart_focus"]
+        st.rerun()
 
 
 @st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh, with the live trades
@@ -1261,7 +1314,7 @@ def sweeps_panel(c):
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
-RENDER = {"summary": w_summary, "sweeps": w_sweeps, "fvg": w_fvg, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
+RENDER = {"summary": w_summary, "sweeps": w_sweeps, "fvg": w_fvg, "absorb": w_absorb, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
           "sr": w_sr, "charm": w_charm, "table": w_table, "guide": w_guide}
 
 
