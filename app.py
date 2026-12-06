@@ -188,7 +188,7 @@ WIDGET_TIPS = {
               "a bullish sweep (below a low) it often turns UP. Held = no close back beyond the level in the next 6 "
               "bars; failed = there was one, so the move may be a real breakout instead. A clue, not a signal by "
               "itself. Uses the price chart's bar size (5-minute when the chart shows longer bars). Click a row to see it "
-              "on the chart: the level, and how far the wick went past it.",
+              "on the chart: a line at the swept level.",
     "fvg": "Fair value gaps: price zones that barely traded because one candle jumped past the candles on either "
            "side. Bullish (below price): price often dips back into the zone, then bounces UP. Bearish (above "
            "price): price often rallies back into it, then turns DOWN. Open = untouched, Partly filled = price "
@@ -1315,13 +1315,14 @@ def sweeps_panel(c):
     found = found[::-1]  # newest first, as the rows
 
     def focus(i):
-        # the zone the wick poked past the level, over the bars that decide held or failed
+        # one line at the swept level (a box would look like a fair value gap), over the bars that decide held or
+        # failed; the candle's own wick shows how far past it went
         s, bear = found[i], found[i]["side"] == "bearish"
         name = SHORT.get(s["name"], s["name"])
-        return dict(top=max(s["level"], s["extreme"]), bottom=min(s["level"], s["extreme"]), time=s["time"],
+        return dict(top=s["level"], bottom=s["level"], time=s["time"],
                     start=s["time"], end=s["time"] + pd.Timedelta(minutes=minutes * sweeps.HOLD),
                     color="#ef4444" if bear else "#22c55e", up=not bear, text="Sweep " + name,
-                    labels=[(s["level"], name), (s["extreme"], "Wick")])
+                    labels=[(s["level"], "Swept " + name)])
     pick_table(pd.DataFrame(rows), [f"{s['time']} {s['side']}" for s in found], f"sweeps_table_{ticker}_{iv}", focus)
 
 

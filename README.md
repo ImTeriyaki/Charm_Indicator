@@ -119,8 +119,8 @@ time but volume is a small share of the market; with a paid plan set `ALPACA_FEE
   above a high, bullish below a low. Each shows the time (CT), how far it poked, Strong when its volume was 1.5x
   the recent average, and Held or Failed over the next 6 bars. It uses the price chart's bar size (5-minute for
   longer bars) and live trades, so a sweep forming on the open bar shows as Possible. Turn on **Sweeps** above
-  the price chart for arrows on the candles. Click a row to see that sweep on the chart: a box from the level to the
-  wick's tip over the 6 bars that decide Held or Failed.
+  the price chart for arrows on the candles. Click a row to see that sweep on the chart: a line at the swept level
+  over the 6 bars that decide Held or Failed.
 - **Fair value gaps** widget: every fair value gap today (`sweeps.fair_value_gaps`), newest first, with its time (CT),
   direction, zone, size, the part still unfilled and Open, Partly filled or Filled. Click a row: the page scrolls to
   the price chart, which centers on that gap and shades it (from the gap's first candle until it filled, or now).
