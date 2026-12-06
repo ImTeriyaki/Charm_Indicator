@@ -187,7 +187,8 @@ WIDGET_TIPS = {
               "back inside. After a bearish sweep (above a high) price often turns DOWN, away from the level; after "
               "a bullish sweep (below a low) it often turns UP. Held = no close back beyond the level in the next 6 "
               "bars; failed = there was one, so the move may be a real breakout instead. A clue, not a signal by "
-              "itself. Uses the price chart's bar size (5-minute when the chart shows longer bars).",
+              "itself. Uses the price chart's bar size (5-minute when the chart shows longer bars). Click a row to see it "
+              "on the chart: the level, and how far the wick went past it.",
     "fvg": "Fair value gaps: price zones that barely traded because one candle jumped past the candles on either "
            "side. Bullish (below price): price often dips back into the zone, then bounces UP. Bearish (above "
            "price): price often rallies back into it, then turns DOWN. Open = untouched, Partly filled = price "
@@ -1304,14 +1305,24 @@ def sweeps_panel(c):
     kind = {"possible": "info", "watching": "info", "held": "success", "failed": "muted"}[last["status"]]
     chips((kind, f"Latest: {arrow} sweep of {last['name']} {last['level']:,.2f} at {when(last['time'])} · "
                  f"{last['status'].capitalize()}", WIDGET_TIPS["sweeps"]),
-          ("muted", f"{len(found)} today · {iv} bars"))
+          ("muted", f"{len(found)} today · {iv} bars · click a row to see it on the chart"))
     status = {"possible": "Possible (bar open)", "watching": "Watching", "held": "Held", "failed": "Failed"}
     rows = [{"Time": when(s["time"]), "Sweep": "▼ Bearish" if s["side"] == "bearish" else "▲ Bullish",
              "Status": status[s["status"]], "Level": s["name"] + (f" (+{', '.join(s['also'])})" if s.get("also") else ""),
              "Price": f"{s['level']:,.2f}", "Wick to": f"{s['extreme']:,.2f}",
              "Past by": f"${s['poke']:,.2f} ({s['poke_pct']:.2f}%)", "Volume": "Strong" if s["strong"] else ""}
             for s in reversed(found)]
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    found = found[::-1]  # newest first, as the rows
+
+    def focus(i):
+        # the zone the wick poked past the level, over the bars that decide held or failed
+        s, bear = found[i], found[i]["side"] == "bearish"
+        name = SHORT.get(s["name"], s["name"])
+        return dict(top=max(s["level"], s["extreme"]), bottom=min(s["level"], s["extreme"]), time=s["time"],
+                    start=s["time"], end=s["time"] + pd.Timedelta(minutes=minutes * sweeps.HOLD),
+                    color="#ef4444" if bear else "#22c55e", up=not bear, text="Sweep " + name,
+                    labels=[(s["level"], name), (s["extreme"], "Wick")])
+    pick_table(pd.DataFrame(rows), [f"{s['time']} {s['side']}" for s in found], f"sweeps_table_{ticker}_{iv}", focus)
 
 
 RENDER = {"summary": w_summary, "sweeps": w_sweeps, "fvg": w_fvg, "absorb": w_absorb, "favorites": w_favorites, "live": w_live, "price": w_price, "levels": w_levels,
