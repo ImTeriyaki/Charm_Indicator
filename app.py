@@ -1191,33 +1191,48 @@ def fvg_panel():
     if not got:
         return
     cd, iv, minutes = got
-    # closed bars only: the open bar can still close the gap it seems to make
-    closed = cd["time"].iloc[-1] + pd.Timedelta(minutes=minutes) <= pd.Timestamp.now(tz=NY).tz_localize(None)
-    gaps = sweeps.fair_value_gaps(cd if closed else cd.iloc[:-1])
+    # live: the open bar's trades already fill older gaps; a gap it seems to make shows as "Forming" until it closes
+    forming = cd["time"].iloc[-1] + pd.Timedelta(minutes=minutes) > pd.Timestamp.now(tz=NY).tz_localize(None)
+    gaps = sweeps.fair_value_gaps(cd)
+    for g in gaps:
+        if forming and g["time"] == cd["time"].iloc[-2]:  # its third bar is the open one
+            g["status"] = "forming"
     if not gaps:
         return st.caption(f"No fair value gaps on {cd['time'].dt.date.max():%b %d} yet ({iv} bars).")
     chips(("muted", f"{len(gaps)} today · {sum(g['status'] != 'filled' for g in gaps)} still open · {iv} bars · "
                     "click a row to see it on the chart"))
     gaps = gaps[::-1]  # newest first
-    # keyed by the count: a new gap shifts the rows, so it starts a fresh (empty) selection
-    picked = st.dataframe(pd.DataFrame([{
+    ids = [f"{g['time']} {g['side']}" for g in gaps]
+    key = f"fvg_table_{ticker}_{iv}"
+    # new gaps push the rows down: find the gap that was clicked in the rows as they were shown, and keep it ticked
+    shown_ids = st.session_state.get(key + "_ids", [])
+    rows = st.session_state[key]["selection"]["rows"] if key in st.session_state else []
+    picked = shown_ids[rows[0]] if rows and rows[0] < len(shown_ids) else None
+    if picked not in ids:
+        picked = None  # gone (a forming gap that didn't hold)
+    want = [ids.index(picked)] if picked else []
+    if rows != want:
+        st.session_state[key] = {"selection": {"rows": want}}
+    st.session_state[key + "_ids"] = ids
+    st.dataframe(pd.DataFrame([{
         "Time": ct(g["time"]), "Gap": "▲ Bullish" if g["side"] == "bullish" else "▼ Bearish",
         "Status": g["status"].capitalize(), "Zone": f"{g['bottom']:,.2f} – {g['top']:,.2f}",
         "Size": f"${g['top'] - g['bottom']:,.2f}",
         "Still open": "–" if g["open_top"] is None else f"{g['open_bottom']:,.2f} – {g['open_top']:,.2f}"}
-        for g in gaps]), hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
-        key=(key := f"fvg_table_{ticker}_{iv}_{len(gaps)}")).selection.rows
-    g = gaps[picked[0]] if picked else None
-    focus = g and dict(ticker=ticker, side=g["side"], top=g["top"], bottom=g["bottom"], time=g["time"],
-                       start=g["time"] - pd.Timedelta(minutes=minutes), end=g["filled_time"])
-    if picked and focus != st.session_state.get("fvg_focus"):
-        st.session_state["fvg_focus"] = focus
-        st.rerun()  # the whole page, so the price chart draws the gap and jumps to it
-    if not picked and st.session_state.get("fvg_sel") == key:  # row unselected: take the box off the chart
-        st.session_state.pop("fvg_focus", None)
-        st.session_state["fvg_sel"] = None
-        st.rerun()
-    st.session_state["fvg_sel"] = key if picked else None
+        for g in gaps]), hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key=key)
+    old = st.session_state.get("fvg_focus")
+    if not picked:
+        if old and old.get("table") == key:  # unselected: take the box off the chart
+            del st.session_state["fvg_focus"]
+            st.rerun()
+        return
+    g = gaps[ids.index(picked)]
+    # refreshed on every run, so the chart's box follows the live fill
+    st.session_state["fvg_focus"] = dict(table=key, id=picked, ticker=ticker, side=g["side"], top=g["top"],
+                                         bottom=g["bottom"], time=g["time"],
+                                         start=g["time"] - pd.Timedelta(minutes=minutes), end=g["filled_time"])
+    if not old or old.get("id") != picked or old.get("table") != key:
+        st.rerun()  # a new pick: the whole page, so the price chart draws the gap and jumps to it
 
 
 @st.fragment(run_every=dt.timedelta(seconds=every))  # on the sidebar's refresh, with the live trades
