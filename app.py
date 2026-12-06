@@ -1337,6 +1337,17 @@ def board():
     c = build()
     # data status as one slim strip of small labels (full text on hover) instead of big banners
     strip = []
+    try:  # the trading day the charts and tables show (the last session while the market is closed)
+        session = bars(ticker, 1)["time"].dt.date.max()
+    except (data.DataError, KeyError):
+        session = None
+    if session and not pd.isna(session):
+        today = dt.datetime.now(NY).date()
+        strip.append(("info", f"Showing {session:%a, %b} {session.day}, {session.year}" + ("" if session == today else " · last session"),
+                      "The trading day the price chart and the sweeps, gaps and absorption tables show. "
+                      + ("That's today." if session == today else
+                         f"Today is {today:%a, %b} {today.day}: the market hasn't opened yet or is closed, so this is the "
+                         "most recent session.")))
     if "info" in c:
         info = c["info"]
         strip.append(("warning" if info["delayed"] else "success",
